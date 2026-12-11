@@ -1,0 +1,44 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>{% block title %}هم‌قدم{% endblock %} | هم‌قدم</title>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'pages:home' %}"><span class="brand-mark">ه</span> هم‌قدم</a>
+    <nav class="nav-links" aria-label="ناوبری اصلی">
+      {% if user.is_authenticated %}
+        <a href="{% url 'dashboard:index' %}">داشبورد</a>
+      {% endif %}
+      <a href="{% url 'pages:about' %}">درباره</a>
+      <a href="{% url 'pages:docs' %}">راهنما</a>
+    </nav>
+    <div class="nav-actions">
+      {% if user.is_authenticated %}
+        <span class="user-label">{{ user.username }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button class="button button-quiet" type="submit">خروج</button>
+        </form>
+      {% else %}
+        <a class="button button-quiet" href="{% url 'accounts:login' %}">ورود</a>
+        <a class="button button-primary" href="{% url 'accounts:register' %}">ساخت حساب</a>
+      {% endif %}
+    </div>
+  </header>
+  <main class="page-shell">
+    {% if messages %}
+      <div class="messages">
+        {% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer"><span>هم‌قدم</span><span>مدیریت ساده‌ی کارهای تیمی</span></footer>
+</body>
+</html>

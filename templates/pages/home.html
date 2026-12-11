@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}مدیریت کارهای تیمی{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow">مدیریت پروژه، روشن و ساده</span>
+    <h1>کارهای تیم را<br><span class="text-accent">هم‌قدم</span> جلو ببرید.</h1>
+    <p class="lead">پروژه‌ها و کارهای روزانه‌تان را یک‌جا نگه دارید، مسئولیت‌ها را مشخص کنید و پیشرفت را ببینید.</p>
+    <div class="hero-actions">
+      {% if user.is_authenticated %}
+        <a class="button button-primary button-large" href="{% url 'dashboard:index' %}">رفتن به داشبورد</a>
+      {% else %}
+        <a class="button button-primary button-large" href="{% url 'accounts:register' %}">شروع کار</a>
+        <a class="button button-outline button-large" href="{% url 'pages:docs' %}">راهنمای شروع</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="hero-preview" aria-label="پیش‌نمایش داشبورد">
+    <div class="preview-head"><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-title">نمای کلی پروژه</span></div>
+    <div class="preview-content">
+      <div class="preview-greeting">نمای کلی <span>این هفته</span></div>
+      <div class="preview-stats"><div><strong>۰</strong><small>پروژه</small></div><div><strong>۰</strong><small>کار باز</small></div></div>
+      <div class="preview-line"><span>کارهای تیمی</span><i></i></div>
+      <div class="preview-line short"><span>برنامه‌ریزی پروژه</span><i></i></div>
+      <div class="preview-note">یک قدم کوچک، شروع یک پروژه‌ی خوب است.</div>
+    </div>
+  </div>
+</section>
+<section class="feature-row">
+  <article class="feature"><span class="feature-icon">۱</span><div><h2>پروژه‌ها</h2><p>برای هر هدف، فضای کاری جدا بسازید.</p></div></article>
+  <article class="feature"><span class="feature-icon">۲</span><div><h2>کارهای روشن</h2><p>کارها را ثبت کنید و وضعیتشان را دنبال کنید.</p></div></article>
+  <article class="feature"><span class="feature-icon">۳</span><div><h2>نمای کلی</h2><p>پیشرفت پروژه‌ها را از داشبورد ببینید.</p></div></article>
+</section>
+{% endblock %}

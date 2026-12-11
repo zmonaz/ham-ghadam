@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
+<section class="project-detail-heading">
+  <div><span class="eyebrow">پروژه</span><h1>{{ project.title }}</h1><p>{{ project.description|default:"برای این پروژه توضیحی ثبت نشده است." }}</p></div>
+</section>
+<div class="task-layout">
+  <section class="content-card task-list-card">
+    <div class="section-heading"><div><h2>کارهای پروژه</h2><p>کارهای انجام‌نشده</p></div><span class="count-pill">{{ project.tasks.count }}</span></div>
+    {% for task in project.tasks.all %}
+      <div class="task-row"><span class="task-check">{% if task.status == "DONE" %}✓{% endif %}</span><span>{{ task.title }}</span><span class="status-tag">{{ task.get_status_display }}</span></div>
+    {% empty %}
+      <div class="empty-inline">هنوز کاری برای این پروژه ثبت نشده است.</div>
+    {% endfor %}
+  </section>
+  <aside class="content-card task-form-card">
+    <h2>افزودن کار</h2>
+    <form method="post" action="{% url 'projects:create_task' project.pk %}" class="form-stack">
+      {% csrf_token %}
+      <label for="{{ task_form.title.id_for_label }}">عنوان کار</label>{{ task_form.title }}
+      {% if task_form.title.errors %}<div class="field-error">{{ task_form.title.errors }}</div>{% endif %}
+      <button class="button button-primary" type="submit">ثبت کار</button>
+    </form>
+  </aside>
+</div>
+{% endblock %}

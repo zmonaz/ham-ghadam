@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}داشبورد{% endblock %}
+{% block content %}
+<section class="dashboard-heading">
+  <div><span class="eyebrow">فضای کاری شما</span><h1>سلام {{ user.username }}، آماده‌ای؟</h1><p>پروژه‌ها و کارهایت را از همین‌جا دنبال کن.</p></div>
+  <a class="button button-primary" href="{% url 'projects:create' %}">＋ پروژه‌ی جدید</a>
+</section>
+<section class="stats-grid" aria-label="خلاصه وضعیت">
+  <article class="stat-card"><span>پروژه‌های من</span><strong>{{ project_count }}</strong><small>پروژه‌ی ثبت‌شده</small></article>
+  <article class="stat-card"><span>کارهای باز</span><strong>{{ open_task_count }}</strong><small>در انتظار انجام یا پیگیری</small></article>
+</section>
+<section class="section-heading"><div><h2>پروژه‌های من</h2><p>پروژه‌هایی که ایجاد کرده‌اید</p></div></section>
+{% if projects %}
+  <div class="project-grid">
+    {% for project in projects %}
+      <a class="project-card" href="{% url 'projects:detail' project.pk %}">
+        <span class="project-mark">{{ project.title|first|upper }}</span>
+        <h3>{{ project.title }}</h3>
+        <p>{{ project.description|default:"برای این پروژه توضیحی ثبت نشده است."|truncatechars:105 }}</p>
+        <div class="project-meta"><span>{{ project.task_count }} کار</span><span>{{ project.open_task_count }} باز</span></div>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="empty-state"><div class="empty-illustration">＋</div><h3>هنوز پروژه‌ای نساخته‌اید</h3><p>با ساخت اولین پروژه، کارهایتان را مرتب و قابل پیگیری کنید.</p><a class="button button-outline" href="{% url 'projects:create' %}">ساخت اولین پروژه</a></div>
+{% endif %}
+{% endblock %}

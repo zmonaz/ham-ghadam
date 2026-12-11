@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}پروژه‌ی جدید{% endblock %}
+{% block content %}
+<section class="content-card form-card">
+  <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
+  <span class="eyebrow">فضای کاری تازه</span>
+  <h1>ساخت پروژه</h1>
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    {% for field in form %}
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+    {% endfor %}
+    <button class="button button-primary button-large" type="submit">ساخت پروژه</button>
+  </form>
+</section>
+{% endblock %}
