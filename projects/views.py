@@ -85,6 +85,17 @@ def create_task(request, pk):
 
 
 @login_required
+def task_detail(request, pk, task_pk):
+    project = _get_project(request.user, pk)
+    task = get_object_or_404(project.tasks.select_related("assignee"), pk=task_pk)
+    return render(
+        request,
+        "projects/task_detail.html",
+        {"project": project, "task": task},
+    )
+
+
+@login_required
 def edit_task(request, pk, task_pk):
     project = _get_project(request.user, pk)
     task = get_object_or_404(project.tasks.all(), pk=task_pk)

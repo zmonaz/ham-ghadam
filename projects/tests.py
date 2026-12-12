@@ -269,6 +269,168 @@ class TaskBoardTests(TestCase):
         )
 
 
+class TaskDetailTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="detail-owner")
+        cls.member = User.objects.create_user(username="detail-member")
+        cls.outsider = User.objects.create_user(username="detail-outsider")
+        cls.project = Project.objects.create(title="Detail project", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.task = Task.objects.create(
+            project=cls.project, title="Review schedule", assignee=cls.member,
+            status=Task.Status.IN_PROGRESS,
+            start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+        cls.other_visible_project = Project.objects.create(title="Other board", owner=cls.member)
+        cls.other_visible_task = Task.objects.create(
+            project=cls.other_visible_project, title="Other board task",
+        )
+        cls.private_project = Project.objects.create(title="Private board", owner=cls.outsider)
+        cls.private_task = Task.objects.create(
+            project=cls.private_project, title="Private board task", assignee=cls.member,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def detail_url(self, project=None, task=None):
+        return reverse(
+            "projects:task_detail",
+            args=[(project or self.project).pk, (task or self.task).pk],
+        )
+
+    def test_owner_and_member_see_task_fields_with_jalali_dates(self):
+        for actor in [self.owner, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.detail_url())
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, "projects/task_detail.html")
+                self.assertEqual(response.context["project"], self.project)
+                self.assertEqual(response.context["task"], self.task)
+                self.assertContains(response, f"<h1>{self.task.title}</h1>", html=True)
+                self.assertContains(response, self.project.title)
+                self.assertContains(response, self.task.get_status_display())
+                self.assertContains(response, f"<bdi>{self.member.username}</bdi>", html=True)
+                self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1")
+                self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f2")
+                self.assertNotContains(response, "2026-03")
+                self.assertNotContains(response, self.other_visible_task.title)
+                self.assertNotContains(response, self.private_task.title)
+                for label in ["Task details", "Status", "Assignee", "Start date", "Due date"]:
+                    self.assertNotEqual(gettext(label), label)
+                    self.assertContains(response, gettext(label))
+
+    def test_unassigned_tasks_and_missing_dates_have_explicit_empty_states(self):
+        for start_date, due_date in [
+            (None, None), (date(2026, 3, 21), None), (None, date(2026, 3, 22)),
+        ]:
+            with self.subTest(start_date=start_date, due_date=due_date):
+                task = Task.objects.create(
+                    project=self.project, title="Optional fields",
+                    start_date=start_date, due_date=due_date,
+                )
+                response = self.client.get(self.detail_url(task=task))
+                self.assertContains(response, gettext("Unassigned"))
+                if start_date is None and due_date is None:
+                    self.assertContains(response, gettext("No dates set."))
+                else:
+                    self.assertContains(response, gettext("Not set"))
+                    self.assertContains(response, format_jalali_date(start_date or due_date))
+                self.assertNotContains(response, "2026-03")
+
+    def test_board_and_dashboard_link_to_details_and_editing_still_works(self):
+        detail_url = self.detail_url()
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, self.task.pk])
+        board_url = reverse("projects:detail", args=[self.project.pk])
+        response = self.client.get(board_url)
+        self.assertContains(
+            response,
+            f'<a class="task-detail-link" href="{detail_url}">{self.task.title}</a>',
+            html=True,
+        )
+        self.assertContains(response, f'href="{edit_url}"')
+        response = self.client.get(reverse("dashboard:index"))
+        self.assertContains(response, f'class="assigned-task-link" href="{detail_url}"')
+        self.assertNotContains(response, self.private_task.title)
+
+        response = self.client.get(detail_url)
+        self.assertContains(response, f'href="{board_url}"')
+        self.assertContains(
+            response,
+            f'<a class="button button-primary" href="{edit_url}">{gettext("Edit task")}</a>',
+            html=True,
+        )
+        response = self.client.get(edit_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["form"].instance, self.task)
+        response = self.client.post(edit_url, {
+            "title": "Updated schedule", "status": Task.Status.DONE,
+            "assignee": self.owner.pk, "start_date": "1405/01/02", "due_date": "1405/01/03",
+        })
+        self.assertRedirects(response, board_url)
+        self.task.refresh_from_db()
+        response = self.client.get(detail_url)
+        self.assertContains(response, "<h1>Updated schedule</h1>", html=True)
+        self.assertContains(response, self.task.get_status_display())
+        self.assertContains(response, f"<bdi>{self.owner.username}</bdi>", html=True)
+        self.assertContains(response, format_jalali_date(date(2026, 3, 22)))
+        self.assertContains(response, format_jalali_date(date(2026, 3, 23)))
+
+    def test_missing_task_or_project_returns_not_found(self):
+        missing_task_pk = Task.objects.latest("pk").pk + 1
+        missing_project_pk = Project.objects.latest("pk").pk + 1
+        for project_pk, task_pk in [
+            (self.project.pk, missing_task_pk), (missing_project_pk, self.task.pk),
+        ]:
+            with self.subTest(project_pk=project_pk, task_pk=task_pk):
+                response = self.client.get(
+                    reverse("projects:task_detail", args=[project_pk, task_pk]),
+                )
+                self.assertEqual(response.status_code, 404)
+                self.assertNotContains(response, self.task.title, status_code=404)
+
+    def test_guest_is_redirected_to_login_with_the_details_destination(self):
+        self.client.logout()
+        response = self.client.get(self.detail_url())
+        self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.detail_url()}')
+
+    def test_nonmembers_cannot_view_details_even_with_a_stale_assignment(self):
+        for actor, project, task in [
+            (self.outsider, self.project, self.task),
+            (self.member, self.private_project, self.private_task),
+        ]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.detail_url(project=project, task=task))
+                self.assertEqual(response.status_code, 404)
+                self.assertNotContains(response, task.title, status_code=404)
+
+    def test_task_id_cannot_be_used_under_another_project(self):
+        for project, task in [
+            (self.project, self.other_visible_task),
+            (self.other_visible_project, self.task),
+            (self.project, self.private_task),
+        ]:
+            with self.subTest(project=project, task=task):
+                response = self.client.get(self.detail_url(project=project, task=task))
+                self.assertEqual(response.status_code, 404)
+                self.assertNotContains(response, task.title, status_code=404)
+
+    def test_removed_member_loses_details_access_and_user_content_is_escaped(self):
+        self.task.title = '<script>alert("task")</script>'
+        self.task.save(update_fields=["title"])
+        response = self.client.get(self.detail_url())
+        self.assertContains(response, "<h1>&lt;script&gt;alert(&quot;task&quot;)&lt;/script&gt;</h1>", html=True)
+        self.assertNotContains(response, self.task.title)
+        self.membership.delete()
+        response = self.client.get(self.detail_url())
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "&lt;script&gt;", status_code=404)
+
+
 class TaskDateTests(TestCase):
     @classmethod
     def setUpTestData(cls):

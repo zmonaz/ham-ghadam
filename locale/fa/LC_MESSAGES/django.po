@@ -91,6 +91,9 @@ msgstr "الزامی"
 msgid "Edit task"
 msgstr "ویرایش کار"
 
+msgid "Task details"
+msgstr "جزئیات کار"
+
 msgid "Back to project"
 msgstr "بازگشت به پروژه"
 
@@ -136,8 +139,8 @@ msgstr "عنوان و وضعیت کار را وارد کنید و در صورت 
 msgid "Follow your tasks"
 msgstr "پیگیری کارها"
 
-msgid "Use the three board columns and status buttons. Edit a task to change its title or assignee. Your open assigned tasks also appear on your dashboard."
-msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای تغییر عنوان یا مسئول، ویرایش کار را باز کنید. کارهای باز شما در داشبورد هم نمایش داده می‌شوند."
+msgid "Use the three board columns and status buttons. Open a task from the board or dashboard to see its details, then use Edit task to update it."
+msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای دیدن جزئیات، کار را از تابلو یا داشبورد باز کنید؛ سپس با گزینهٔ ویرایش کار، اطلاعاتش را تغییر دهید."
 
 msgid "Comments, Gantt charts and PDF export are planned for the next phase."
 msgstr "نظرات، گانت چارت و خروجی PDF برای مرحله بعد در نظر گرفته شده‌اند."

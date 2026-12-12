@@ -167,6 +167,12 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .task-dates-empty { flex-basis: 100%; margin: 8px 0; color: #59657b; font-size: 12px; }
 .form-field .help-text { margin-block-start: 6px; color: #59657b; font-size: 12px; }
 .task-edit { display: inline-flex; align-items: center; min-block-size: 48px; color: var(--accent-dark); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.task-detail-link { display: block; min-block-size: 24px; color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
+.task-detail-card { overflow-wrap: anywhere; }
+.task-details-fields { display: grid; gap: 12px; margin: 24px 0; font-size: 14px; }
+.task-details-fields > div { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.task-details-fields dt { font-weight: 600; }
+.task-details-fields dd { margin: 0; }
 .task-status-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
 .task-status-actions .button { flex: 1 1 90px; min-block-size: 48px; padding: 8px; font-size: 11px; }
 .kanban-empty { padding-block: 12px; color: #59657b; font-size: 12px; line-height: 1.9; }
@@ -174,7 +180,7 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .assigned-task-list { display: grid; gap: 10px; }
 .assigned-task-link { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px; background: white; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; overflow-wrap: anywhere; }
 .assigned-task-link > span { color: #59657b; font-size: 12px; }
-:where(.task-edit, .task-status-actions button, .assigned-task-link):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 3px; }
+:where(.task-edit, .task-detail-link, .task-detail-card .button, .back-link, .task-status-actions button, .assigned-task-link):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 3px; }
 .visually-hidden { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
 
 @media (max-width: 1100px) {

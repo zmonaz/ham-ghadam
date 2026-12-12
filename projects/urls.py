@@ -8,6 +8,7 @@ urlpatterns = [
     path("new/", views.create_project, name="create"),
     path("<int:pk>/", views.project_detail, name="detail"),
     path("<int:pk>/tasks/", views.create_task, name="create_task"),
+    path("<int:pk>/tasks/<int:task_pk>/", views.task_detail, name="task_detail"),
     path("<int:pk>/tasks/<int:task_pk>/edit/", views.edit_task, name="edit_task"),
     path(
         "<int:pk>/tasks/<int:task_pk>/status/",
