@@ -1,12 +1,13 @@
-from datetime import date
+from datetime import date, datetime, timezone as datetime_timezone
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.test import Client, TestCase
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils.translation import gettext
 
+from .dates import JalaliDateField, format_jalali_date, format_jalali_datetime
 from .models import Project, ProjectMember, Task
 from .services import change_task_status, create_project_task, update_project_task
 
@@ -331,7 +332,10 @@ class TaskDateTests(TestCase):
         self.client.force_login(self.member)
         response = self.client.post(
             reverse("projects:edit_task", args=[self.project.pk, self.task.pk]),
-            {"title": "Edited task", "status": Task.Status.IN_PROGRESS, "assignee": ""},
+            {
+                "title": "Edited task", "status": Task.Status.IN_PROGRESS, "assignee": "",
+                "start_date": "1405/09/19", "due_date": "1405/09/24",
+            },
         )
         self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
         self.task.refresh_from_db()
@@ -432,3 +436,173 @@ class TaskDateTests(TestCase):
                 Task.objects.filter(pk=self.task.pk).update(due_date=date(2026, 12, 9))
         self.task.refresh_from_db()
         self.assertEqual(self.task.due_date, date(2026, 12, 15))
+
+
+class JalaliConversionTests(SimpleTestCase):
+    def test_known_dates_round_trip_with_persian_and_english_digits(self):
+        field = JalaliDateField(required=False)
+        for value, expected in [
+            ("1405/01/01", date(2026, 3, 21)),
+            ("\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1", date(2026, 3, 21)),
+            ("1405/\u06f0\u06f1/01", date(2026, 3, 21)),
+            (" 1405/1/1 ", date(2026, 3, 21)),
+            ("1404/12/29", date(2026, 3, 20)),
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual(field.clean(value), expected)
+                self.assertEqual(field.clean(field.prepare_value(expected)), expected)
+        self.assertEqual(field.prepare_value(date(2026, 3, 21)), "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1")
+        self.assertIsNone(field.clean("   "))
+        self.assertIsNone(field.clean(None))
+
+    def test_datetime_display_uses_tehran_day_at_year_boundary(self):
+        timestamp = datetime(2026, 3, 20, 21, 0, tzinfo=datetime_timezone.utc)
+        self.assertEqual(format_jalali_date(timestamp), "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1")
+        self.assertEqual(format_jalali_datetime(timestamp), "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1 \u06f0\u06f0:\u06f3\u06f0")
+        self.assertEqual(format_jalali_date(date(2026, 3, 20)), "\u06f1\u06f4\u06f0\u06f4/\u06f1\u06f2/\u06f2\u06f9")
+
+
+class JalaliTaskWorkflowTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="jalali-owner")
+        cls.member = User.objects.create_user(username="jalali-member")
+        cls.project = Project.objects.create(title="Jalali project", owner=cls.owner)
+        ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.task = Task.objects.create(
+            project=cls.project, title="Nowruz task", assignee=cls.member,
+            start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def test_create_accepts_both_digit_sets_and_edit_initial_value_is_jalali(self):
+        for start, due in [
+            ("1405/01/01", "1405/01/02"),
+            ("\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1", "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f2"),
+        ]:
+            with self.subTest(start=start):
+                response = self.client.post(
+                    reverse("projects:create_task", args=[self.project.pk]),
+                    {"title": "Created with dates", "assignee": self.member.pk,
+                     "start_date": start, "due_date": due},
+                )
+                self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                task = self.project.tasks.latest("pk")
+                self.assertEqual(task.start_date, date(2026, 3, 21))
+                self.assertEqual(task.due_date, date(2026, 3, 22))
+                edit_url = reverse("projects:edit_task", args=[self.project.pk, task.pk])
+                response = self.client.get(edit_url)
+                self.assertContains(response, 'value="\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1"')
+                self.assertContains(response, 'value="\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f2"')
+                self.assertNotContains(response, "2026-03")
+                self.assertContains(response, 'aria-describedby="id_start_date_helptext"')
+                self.assertContains(response, 'id="id_start_date_helptext"')
+                response = self.client.post(edit_url, {
+                    "title": task.title, "status": task.status, "assignee": self.member.pk,
+                    "start_date": response.context["form"]["start_date"].value(),
+                    "due_date": response.context["form"]["due_date"].value(),
+                })
+                self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                task.refresh_from_db()
+                self.assertEqual(task.start_date, date(2026, 3, 21))
+                self.assertEqual(task.due_date, date(2026, 3, 22))
+
+    def test_edit_reschedules_and_can_clear_dates(self):
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, self.task.pk])
+        for start, due, expected_start, expected_due in [
+            ("1405/01/02", "1405/01/03", date(2026, 3, 22), date(2026, 3, 23)),
+            ("", "1405/01/03", None, date(2026, 3, 23)),
+            ("", "", None, None),
+        ]:
+            with self.subTest(start=start, due=due):
+                response = self.client.post(edit_url, {
+                    "title": self.task.title, "status": Task.Status.TODO,
+                    "assignee": self.member.pk, "start_date": start, "due_date": due,
+                })
+                self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.start_date, expected_start)
+                self.assertEqual(self.task.due_date, expected_due)
+
+    def test_board_and_dashboard_show_jalali_dates_and_empty_states(self):
+        Task.objects.create(project=self.project, title="Unscheduled task", assignee=self.member)
+        Task.objects.create(
+            project=self.project, title="Deadline only", assignee=self.member,
+            due_date=date(2026, 3, 22),
+        )
+        for url in [
+            reverse("projects:detail", args=[self.project.pk]), reverse("dashboard:index"),
+        ]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1")
+                self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f2")
+                self.assertContains(response, gettext("No dates set."))
+                self.assertContains(response, gettext("Not set"))
+                self.assertNotContains(response, "2026-03")
+
+    def test_invalid_date_submission_shows_field_error_and_keeps_saved_data(self):
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, self.task.pk])
+        for invalid_date in ["1405/13/01", "1405-01-01"]:
+            with self.subTest(invalid_date=invalid_date):
+                response = self.client.post(edit_url, {
+                    "title": "Invalid change", "status": Task.Status.DONE,
+                    "assignee": "", "start_date": invalid_date, "due_date": "1405/01/02",
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("start_date", response.context["form"].errors)
+                self.assertContains(response, gettext(JalaliDateField.default_error_messages["invalid"]))
+                self.assertContains(response, 'aria-invalid="true"')
+                self.assertContains(response, 'id="id_start_date_error"')
+                self.assertContains(response, 'aria-describedby="id_start_date_helptext id_start_date_error"')
+                self.assertContains(response, f'value="{invalid_date}"')
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.title, "Nowruz task")
+                self.assertEqual(self.task.status, Task.Status.TODO)
+                self.assertEqual(self.task.assignee, self.member)
+                self.assertEqual(self.task.start_date, date(2026, 3, 21))
+
+    def test_dates_do_not_bypass_project_access(self):
+        outsider = User.objects.create_user(username="jalali-outsider")
+        other_project = Project.objects.create(title="Private project", owner=outsider)
+        payload = {
+            "title": "Blocked", "status": Task.Status.DONE, "assignee": "",
+            "start_date": "1405/01/01", "due_date": "1405/01/02",
+        }
+        self.client.force_login(outsider)
+        for project in [self.project, other_project]:
+            with self.subTest(project=project):
+                response = self.client.post(
+                    reverse("projects:edit_task", args=[project.pk, self.task.pk]), payload,
+                )
+                self.assertEqual(response.status_code, 404)
+        response = self.client.post(
+            reverse("projects:create_task", args=[self.project.pk]), payload,
+        )
+        self.assertEqual(response.status_code, 404)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Nowruz task")
+        self.assertEqual(self.task.due_date, date(2026, 3, 22))
+
+    def test_admin_dates_use_the_same_jalali_conversion(self):
+        admin_user = User.objects.create_superuser(username="date-admin", password="test-pass-123")
+        self.client.force_login(admin_user)
+        response = self.client.get(reverse("admin:projects_task_change", args=[self.task.pk]))
+        self.assertEqual(response.status_code, 200)
+        form = response.context["adminform"].form
+        self.assertIsInstance(form.fields["start_date"], JalaliDateField)
+        self.assertContains(response, 'value="\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1"')
+        self.assertEqual(form.fields["start_date"].widget.input_type, "text")
+
+        response = self.client.get(reverse("admin:projects_project_change", args=[self.project.pk]))
+        task_formset = response.context["inline_admin_formsets"][0].formset
+        self.assertIsInstance(task_formset.forms[0].fields["due_date"], JalaliDateField)
+        self.assertContains(response, 'value="\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f2"')
+
+        Project.objects.filter(pk=self.project.pk).update(
+            created_at=datetime(2026, 3, 20, 21, 0, tzinfo=datetime_timezone.utc),
+        )
+        response = self.client.get(reverse("admin:projects_project_changelist"))
+        self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1 \u06f0\u06f0:\u06f3\u06f0")

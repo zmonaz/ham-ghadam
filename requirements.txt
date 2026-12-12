@@ -1,1 +1,2 @@
 Django==6.1.4
+persiantools==6.3.0

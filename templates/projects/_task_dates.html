@@ -1,0 +1,9 @@
+{% load i18n jalali %}
+{% if task.start_date or task.due_date %}
+  <dl class="task-dates">
+    <div><dt>{% translate "Start date" %}</dt><dd>{% if task.start_date %}<bdi dir="ltr">{{ task.start_date|jalali_date }}</bdi>{% else %}{% translate "Not set" %}{% endif %}</dd></div>
+    <div><dt>{% translate "Due date" %}</dt><dd>{% if task.due_date %}<bdi dir="ltr">{{ task.due_date|jalali_date }}</bdi>{% else %}{% translate "Not set" %}{% endif %}</dd></div>
+  </dl>
+{% else %}
+  <p class="task-dates-empty">{% translate "No dates set." %}</p>
+{% endif %}

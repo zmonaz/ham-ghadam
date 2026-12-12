@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from .dates import JalaliDateField
 from .models import Project, Task
 
 User = get_user_model()
@@ -21,6 +22,9 @@ class ProjectForm(forms.ModelForm):
 
 
 class TaskForm(forms.ModelForm):
+    start_date = JalaliDateField(label=_("Start date"), required=False)
+    due_date = JalaliDateField(label=_("Due date"), required=False)
+
     def __init__(self, *args, project, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.project = project
@@ -36,7 +40,7 @@ class TaskForm(forms.ModelForm):
 
     class Meta:
         model = Task
-        fields = ("title", "status", "assignee")
+        fields = ("title", "status", "assignee", "start_date", "due_date")
         labels = {
             "title": _("Task title"),
             "status": _("Status"),

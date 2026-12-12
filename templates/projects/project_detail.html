@@ -22,6 +22,7 @@
                 <article class="kanban-task" id="task-{{ task.pk }}">
                   <h4 id="task-title-{{ task.pk }}">{{ task.title }}</h4>
                   <p class="task-assignee">{% translate "Assignee" %}: {% if task.assignee %}<bdi>{{ task.assignee.username }}</bdi>{% else %}{% translate "Unassigned" %}{% endif %}</p>
+                  {% include "projects/_task_dates.html" %}
                   <a class="task-edit" href="{% url 'projects:edit_task' project.pk task.pk %}">{% translate "Edit" %}<span class="visually-hidden"> {{ task.title }}</span></a>
                   <form method="post" action="{% url 'projects:update_task_status' project.pk task.pk %}" class="task-status-actions" aria-labelledby="task-title-{{ task.pk }}">
                     {% csrf_token %}

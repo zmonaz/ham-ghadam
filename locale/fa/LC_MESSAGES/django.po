@@ -22,6 +22,21 @@ msgstr "مهلت پایان"
 msgid "Due date cannot be before the start date."
 msgstr "مهلت پایان نمی‌تواند قبل از تاریخ شروع باشد."
 
+msgid "Created at"
+msgstr "زمان ایجاد"
+
+msgid "Enter a valid Jalali date in YYYY/MM/DD format, for example 1405/01/01."
+msgstr "یک تاریخ شمسی معتبر با قالب سال/ماه/روز وارد کنید؛ مثلاً ۱۴۰۵/۰۱/۰۱."
+
+msgid "Optional. Enter a Jalali date as YYYY/MM/DD, for example 1405/01/01. Persian and English digits are accepted."
+msgstr "اختیاری؛ تاریخ شمسی را با قالب سال/ماه/روز وارد کنید، مثلاً ۱۴۰۵/۰۱/۰۱. ارقام فارسی و انگلیسی پذیرفته می‌شوند."
+
+msgid "Not set"
+msgstr "ثبت نشده"
+
+msgid "No dates set."
+msgstr "تاریخی ثبت نشده است."
+
 msgid "Unassigned"
 msgstr "بدون مسئول"
 
@@ -109,8 +124,8 @@ msgstr "افزودن هم‌تیمی"
 msgid "Project admins can add teammates by username in the project page."
 msgstr "مدیران پروژه می‌توانند در صفحه پروژه، هم‌تیمی‌ها را با نام کاربری اضافه کنند."
 
-msgid "Enter a title, choose a status and optionally assign a project member."
-msgstr "عنوان و وضعیت کار را وارد کنید و در صورت نیاز یکی از اعضای پروژه را مسئول انجام آن قرار دهید."
+msgid "Enter a title, choose a status and optionally assign a project member. Start and due dates are optional Jalali dates in YYYY/MM/DD format; Persian and English digits are accepted."
+msgstr "عنوان و وضعیت کار را وارد کنید و در صورت نیاز یکی از اعضای پروژه را مسئول انجام آن قرار دهید. تاریخ شروع و مهلت پایان اختیاری و شمسی هستند؛ آن‌ها را با قالب سال/ماه/روز وارد کنید. ارقام فارسی و انگلیسی پذیرفته می‌شوند."
 
 msgid "Follow your tasks"
 msgstr "پیگیری کارها"
@@ -118,5 +133,5 @@ msgstr "پیگیری کارها"
 msgid "Use the three board columns and status buttons. Edit a task to change its title or assignee. Your open assigned tasks also appear on your dashboard."
 msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای تغییر عنوان یا مسئول، ویرایش کار را باز کنید. کارهای باز شما در داشبورد هم نمایش داده می‌شوند."
 
-msgid "Comments, Jalali dates, Gantt charts and PDF export are planned for the next phase."
-msgstr "نظرات، تاریخ‌های شمسی، گانت چارت و خروجی PDF برای مرحله بعد در نظر گرفته شده‌اند."
+msgid "Comments, Gantt charts and PDF export are planned for the next phase."
+msgstr "نظرات، گانت چارت و خروجی PDF برای مرحله بعد در نظر گرفته شده‌اند."

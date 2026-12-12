@@ -159,6 +159,12 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .kanban-task { min-width: 0; padding: 13px; background: white; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
 .kanban-task h4 { margin: 0 0 10px; font-size: 14px; line-height: 1.8; }
 .task-assignee { margin-block-end: 5px; color: #59657b; font-size: 12px; }
+.task-dates { flex-basis: 100%; display: grid; gap: 4px; margin: 8px 0; color: #59657b; font-size: 12px; }
+.task-dates > div { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.task-dates dt::after { content: ":"; }
+.task-dates dd { margin: 0; }
+.task-dates-empty { flex-basis: 100%; margin: 8px 0; color: #59657b; font-size: 12px; }
+.form-field .help-text { margin-block-start: 6px; color: #59657b; font-size: 12px; }
 .task-edit { display: inline-flex; align-items: center; min-block-size: 48px; color: var(--accent-dark); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .task-status-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
 .task-status-actions .button { flex: 1 1 90px; min-block-size: 48px; padding: 8px; font-size: 11px; }

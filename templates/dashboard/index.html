@@ -31,7 +31,7 @@
   {% if assigned_tasks %}
     <ul class="assigned-task-list" role="list">
       {% for task in assigned_tasks %}
-        <li><a class="assigned-task-link" href="{% url 'projects:edit_task' task.project_id task.pk %}"><strong>{{ task.title }}</strong><span>{{ task.project.title }}</span><span class="status-tag">{{ task.get_status_display }}</span></a></li>
+        <li><a class="assigned-task-link" href="{% url 'projects:edit_task' task.project_id task.pk %}"><strong>{{ task.title }}</strong><span>{{ task.project.title }}</span><span class="status-tag">{{ task.get_status_display }}</span>{% include "projects/_task_dates.html" %}</a></li>
       {% endfor %}
     </ul>
   {% else %}
