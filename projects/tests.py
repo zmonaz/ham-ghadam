@@ -1,5 +1,8 @@
+from datetime import date
+
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils.translation import gettext
@@ -260,3 +263,172 @@ class TaskBoardTests(TestCase):
             response,
             f'{reverse("accounts:login")}?next={self.task_url("update_task_status")}',
         )
+
+
+class TaskDateTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="date-owner")
+        cls.member = User.objects.create_user(username="date-member")
+        cls.outsider = User.objects.create_user(username="date-outsider")
+        cls.project = Project.objects.create(title="Scheduled project", owner=cls.owner)
+        ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.task = Task.objects.create(
+            project=cls.project,
+            title="Scheduled task",
+            assignee=cls.member,
+            start_date=date(2026, 12, 10),
+            due_date=date(2026, 12, 15),
+        )
+
+    def test_service_creates_tasks_with_optional_standard_dates(self):
+        for start_date, due_date in [
+            (None, None),
+            (date(2026, 12, 10), None),
+            (None, date(2026, 12, 15)),
+            (date(2026, 12, 10), date(2026, 12, 15)),
+            (date(2026, 12, 10), date(2026, 12, 10)),
+        ]:
+            with self.subTest(start_date=start_date, due_date=due_date):
+                task = create_project_task(
+                    project=self.project,
+                    actor=self.member,
+                    title="New scheduled task",
+                    start_date=start_date,
+                    due_date=due_date,
+                )
+                task.refresh_from_db()
+                self.assertEqual(task.start_date, start_date)
+                self.assertEqual(task.due_date, due_date)
+
+    def test_service_updates_preserve_omitted_dates_and_allow_explicit_clearing(self):
+        for changes, expected_start, expected_due in [
+            ({"start_date": date(2026, 12, 11)}, date(2026, 12, 11), date(2026, 12, 15)),
+            ({"due_date": date(2026, 12, 16)}, date(2026, 12, 11), date(2026, 12, 16)),
+            ({"start_date": None}, None, date(2026, 12, 16)),
+            ({"due_date": None}, None, None),
+            (
+                {"start_date": date(2026, 12, 20), "due_date": date(2026, 12, 22)},
+                date(2026, 12, 20),
+                date(2026, 12, 22),
+            ),
+        ]:
+            with self.subTest(changes=changes):
+                update_project_task(
+                    task=self.task,
+                    actor=self.member,
+                    title="Rescheduled task",
+                    status=Task.Status.IN_PROGRESS,
+                    assignee=self.owner,
+                    **changes,
+                )
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.start_date, expected_start)
+                self.assertEqual(self.task.due_date, expected_due)
+                self.assertEqual(self.task.assignee, self.owner)
+
+    def test_existing_edit_and_quick_status_change_keep_saved_dates(self):
+        self.client.force_login(self.member)
+        response = self.client.post(
+            reverse("projects:edit_task", args=[self.project.pk, self.task.pk]),
+            {"title": "Edited task", "status": Task.Status.IN_PROGRESS, "assignee": ""},
+        )
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.start_date, date(2026, 12, 10))
+        self.assertEqual(self.task.due_date, date(2026, 12, 15))
+
+        response = self.client.post(
+            reverse("projects:update_task_status", args=[self.project.pk, self.task.pk]),
+            {"status": Task.Status.DONE},
+        )
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, Task.Status.DONE)
+        self.assertEqual(self.task.start_date, date(2026, 12, 10))
+        self.assertEqual(self.task.due_date, date(2026, 12, 15))
+
+    def test_model_and_services_reject_reversed_dates_without_saving(self):
+        invalid_task = Task(
+            project=self.project,
+            title="Invalid interval",
+            start_date=date(2026, 12, 15),
+            due_date=date(2026, 12, 10),
+        )
+        with self.assertRaises(ValidationError) as error:
+            invalid_task.full_clean()
+        self.assertEqual(
+            error.exception.message_dict,
+            {"due_date": [gettext("Due date cannot be before the start date.")]},
+        )
+        self.assertNotEqual(
+            gettext("Due date cannot be before the start date."),
+            "Due date cannot be before the start date.",
+        )
+
+        with self.assertRaises(ValidationError):
+            create_project_task(
+                project=self.project,
+                actor=self.member,
+                title="Invalid interval",
+                start_date=invalid_task.start_date,
+                due_date=invalid_task.due_date,
+            )
+        self.assertEqual(self.project.tasks.count(), 1)
+
+        with self.assertRaises(ValidationError):
+            update_project_task(
+                task=self.task,
+                actor=self.member,
+                title="Invalid change",
+                status=Task.Status.DONE,
+                assignee=None,
+                due_date=date(2026, 12, 9),
+            )
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Scheduled task")
+        self.assertEqual(self.task.status, Task.Status.TODO)
+        self.assertEqual(self.task.assignee, self.member)
+        self.assertEqual(self.task.start_date, date(2026, 12, 10))
+        self.assertEqual(self.task.due_date, date(2026, 12, 15))
+
+    def test_scheduled_services_still_enforce_membership_and_assignee(self):
+        for actor, assignee, error_type in [
+            (self.outsider, self.member, PermissionDenied),
+            (AnonymousUser(), self.member, PermissionDenied),
+            (self.member, self.outsider, ValidationError),
+        ]:
+            with self.subTest(actor=actor, assignee=assignee):
+                with self.assertRaises(error_type):
+                    create_project_task(
+                        project=self.project,
+                        actor=actor,
+                        title="Blocked schedule",
+                        assignee=assignee,
+                        start_date=date(2026, 12, 20),
+                        due_date=date(2026, 12, 22),
+                    )
+                with self.assertRaises(error_type):
+                    update_project_task(
+                        task=self.task,
+                        actor=actor,
+                        title="Blocked change",
+                        status=Task.Status.DONE,
+                        assignee=assignee,
+                        start_date=date(2026, 12, 20),
+                        due_date=date(2026, 12, 22),
+                    )
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.title, "Scheduled task")
+                self.assertEqual(self.task.status, Task.Status.TODO)
+                self.assertEqual(self.task.assignee, self.member)
+                self.assertEqual(self.task.start_date, date(2026, 12, 10))
+                self.assertEqual(self.task.due_date, date(2026, 12, 15))
+        self.assertEqual(self.project.tasks.count(), 1)
+
+    def test_database_rejects_reversed_dates_when_model_validation_is_bypassed(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Task.objects.filter(pk=self.task.pk).update(due_date=date(2026, 12, 9))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.due_date, date(2026, 12, 15))

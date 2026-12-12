@@ -1,5 +1,9 @@
+from datetime import date
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class Project(models.Model):
@@ -90,10 +94,32 @@ class Task(models.Model):
         choices=Status.choices,
         default=Status.TODO,
     )
+    start_date = models.DateField(_("Start date"), null=True, blank=True)
+    due_date = models.DateField(_("Due date"), null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(start_date__isnull=True)
+                    | models.Q(due_date__isnull=True)
+                    | models.Q(due_date__gte=models.F("start_date"))
+                ),
+                name="task_due_date_on_or_after_start",
+                violation_error_message=_("Due date cannot be before the start date."),
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            isinstance(self.start_date, date)
+            and isinstance(self.due_date, date)
+            and self.due_date < self.start_date
+        ):
+            raise ValidationError({"due_date": _("Due date cannot be before the start date.")})
 
     def __str__(self):
         return self.title

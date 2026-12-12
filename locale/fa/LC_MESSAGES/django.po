@@ -13,6 +13,15 @@ msgstr "وضعیت"
 msgid "Assignee"
 msgstr "مسئول انجام"
 
+msgid "Start date"
+msgstr "تاریخ شروع"
+
+msgid "Due date"
+msgstr "مهلت پایان"
+
+msgid "Due date cannot be before the start date."
+msgstr "مهلت پایان نمی‌تواند قبل از تاریخ شروع باشد."
+
 msgid "Unassigned"
 msgstr "بدون مسئول"
 

@@ -8,6 +8,7 @@ from .models import Project, ProjectMember, Task
 
 
 User = get_user_model()
+_UNSET = object()
 
 
 def visible_projects(user):
@@ -87,15 +88,32 @@ def _save_project_task(task, actor):
     return task
 
 
-def create_project_task(*, project, actor, title, status=Task.Status.TODO, assignee=None):
-    task = Task(project=project, title=title, status=status, assignee=assignee)
+def create_project_task(
+    *, project, actor, title, status=Task.Status.TODO, assignee=None,
+    start_date=None, due_date=None,
+):
+    task = Task(
+        project=project,
+        title=title,
+        status=status,
+        assignee=assignee,
+        start_date=start_date,
+        due_date=due_date,
+    )
     return _save_project_task(task, actor)
 
 
-def update_project_task(*, task, actor, title, status, assignee):
+def update_project_task(
+    *, task, actor, title, status, assignee,
+    start_date=_UNSET, due_date=_UNSET,
+):
     task.title = title
     task.status = status
     task.assignee = assignee
+    if start_date is not _UNSET:
+        task.start_date = start_date
+    if due_date is not _UNSET:
+        task.due_date = due_date
     return _save_project_task(task, actor)
 
 
