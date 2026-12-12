@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
+from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
 from .models import ProjectMember, Task
@@ -26,8 +27,11 @@ def _get_project(user, pk):
 
 def _project_context(project, user, task_form=None):
     tasks = list(project.tasks.select_related("assignee"))
+    progress_percentage = project.progress_percentage()
     return {
         "project": project,
+        "progress_percentage": progress_percentage,
+        "progress_percentage_display": digits.en_to_fa(str(progress_percentage)),
         "task_count": len(tasks),
         "task_columns": [
             {

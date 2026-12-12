@@ -67,6 +67,13 @@ msgstr "وضعیت کار تغییر کرد."
 msgid "Project tasks"
 msgstr "کارهای پروژه"
 
+msgid "Project progress"
+msgstr "پیشرفت پروژه"
+
+#, python-format
+msgid "%(percentage)s%%"
+msgstr "%(percentage)s٪"
+
 msgid "Move tasks between columns using the status buttons."
 msgstr "با دکمه‌های وضعیت، کارها را بین ستون‌ها جابه‌جا کنید."
 
@@ -162,6 +169,9 @@ msgstr "پیگیری کارها"
 
 msgid "Use the three board columns and status buttons. Open a task from the board or dashboard to see its details, then use Edit task to update it."
 msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای دیدن جزئیات، کار را از تابلو یا داشبورد باز کنید؛ سپس با گزینهٔ ویرایش کار، اطلاعاتش را تغییر دهید."
+
+msgid "The progress bar above the board shows the percentage of completed tasks."
+msgstr "نوار پیشرفت بالای تابلو، درصد کارهای تکمیل‌شده را نشان می‌دهد."
 
 msgid "Project members can post and read comments on task details, with the author's username and Jalali time. Gantt charts and PDF export are planned for the next phase."
 msgstr "اعضای پروژه می‌توانند در صفحهٔ جزئیات کار نظر ثبت کنند و نظرات را با نام کاربری نویسنده و زمان شمسی ببینند. گانت چارت و خروجی PDF برای مرحلهٔ بعد در نظر گرفته شده‌اند."

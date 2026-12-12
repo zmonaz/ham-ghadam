@@ -269,6 +269,137 @@ class TaskBoardTests(TestCase):
         )
 
 
+class ProjectProgressTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="progress-owner")
+        cls.member = User.objects.create_user(username="progress-member")
+        cls.outsider = User.objects.create_user(username="progress-outsider")
+        cls.project = Project.objects.create(title="Progress project", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+
+    def setUp(self):
+        self.client.force_login(self.member)
+        self.board_url = reverse("projects:detail", args=[self.project.pk])
+
+    def assert_progress(self, response, expected):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["progress_percentage"], expected)
+        self.assertContains(
+            response,
+            f'<progress id="project-progress" value="{expected}" max="100"></progress>',
+            count=1, html=True,
+        )
+        self.assertContains(
+            response,
+            f'<label for="project-progress">{gettext("Project progress")}</label>',
+            count=1, html=True,
+        )
+        percentage = gettext("%(percentage)s%%") % {"percentage": digits.en_to_fa(str(expected))}
+        self.assertContains(response, f'<bdi dir="ltr">{percentage}</bdi>', count=1, html=True)
+        html = response.content.decode()
+        self.assertLess(html.index('id="project-progress"'), html.index('class="kanban-board"'))
+
+    def test_empty_project_shows_zero_with_a_translated_accessible_label(self):
+        response = self.client.get(self.board_url)
+
+        self.assert_progress(response, 0)
+        self.assertContains(response, '<bdi dir="ltr">\u06f0\u066a</bdi>', html=True)
+        self.assertNotEqual(gettext("Project progress"), "Project progress")
+        self.assertEqual(response.context["task_count"], 0)
+        self.assertContains(response, "kanban-empty", count=3)
+
+    def test_partial_progress_counts_only_completed_tasks_in_this_project_for_owner_and_member(self):
+        for status in Task.Status.values:
+            Task.objects.create(project=self.project, title=f"Local {status}", status=status)
+        for owner in [self.member, self.outsider]:
+            project = Project.objects.create(title=f"Other project {owner.pk}", owner=owner)
+            Task.objects.create(project=project, title=f"Other done {owner.pk}", status=Task.Status.DONE)
+
+        for actor in [self.owner, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.board_url)
+                self.assert_progress(response, 33)
+                self.assertEqual(response.context["task_count"], 3)
+                self.assertEqual([len(column["tasks"]) for column in response.context["task_columns"]], [1, 1, 1])
+                self.assertNotContains(response, "Other done")
+
+    def test_status_changes_refresh_full_and_reopened_progress_without_changing_task_details(self):
+        Task.objects.create(project=self.project, title="Already done", status=Task.Status.DONE)
+        task = Task.objects.create(
+            project=self.project, title="Finish report", assignee=self.member,
+            start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+        comment = create_task_comment(task=task, actor=self.member, body="Keep this discussion")
+        fields = ("title", "assignee_id", "start_date", "due_date", "created_at")
+        original = Task.objects.filter(pk=task.pk).values(*fields).get()
+        self.assert_progress(self.client.get(self.board_url), 50)
+
+        for status, expected in [
+            (Task.Status.DONE, 100), (Task.Status.IN_PROGRESS, 50),
+            (Task.Status.DONE, 100), (Task.Status.TODO, 50),
+        ]:
+            with self.subTest(status=status):
+                response = self.client.post(
+                    reverse("projects:update_task_status", args=[self.project.pk, task.pk]),
+                    {"status": status}, follow=True,
+                )
+                self.assertRedirects(response, self.board_url)
+                self.assert_progress(response, expected)
+                self.assert_progress(self.client.get(self.board_url), expected)
+                task.refresh_from_db()
+                self.assertEqual(task.status, status)
+                self.assertEqual(Task.objects.filter(pk=task.pk).values(*fields).get(), original)
+                self.assertEqual(list(task.comments.all()), [comment])
+
+    def test_creation_editing_and_invalid_creation_keep_the_board_progress_current(self):
+        create_url = reverse("projects:create_task", args=[self.project.pk])
+        response = self.client.post(create_url, {"title": "Completed task", "status": Task.Status.DONE}, follow=True)
+        self.assertRedirects(response, self.board_url)
+        self.assert_progress(response, 100)
+        task = self.project.tasks.get()
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, task.pk])
+        for status, expected in [(Task.Status.IN_PROGRESS, 0), (Task.Status.DONE, 100)]:
+            with self.subTest(status=status):
+                response = self.client.post(edit_url, {
+                    "title": task.title, "status": status, "assignee": self.member.pk,
+                    "start_date": "1405/01/01", "due_date": "1405/01/02",
+                }, follow=True)
+                self.assertRedirects(response, self.board_url)
+                self.assert_progress(response, expected)
+
+        response = self.client.post(create_url, {"title": "", "status": Task.Status.TODO})
+        self.assertIn("title", response.context["task_form"].errors)
+        self.assert_progress(response, 100)
+        self.assertEqual(self.project.tasks.count(), 1)
+
+    def test_guests_nonmembers_and_removed_members_cannot_read_project_progress(self):
+        task = Task.objects.create(
+            project=self.project, title="Private completed task", status=Task.Status.DONE,
+            assignee=self.outsider,
+        )
+        self.client.logout()
+        response = self.client.get(self.board_url)
+        self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.board_url}')
+        self.assertNotContains(response, 'id="project-progress"', status_code=302)
+        self.membership.delete()
+        for actor in [self.outsider, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.board_url)
+                self.assertEqual(response.status_code, 404)
+                self.assertNotContains(response, 'id="project-progress"', status_code=404)
+                self.assertNotContains(response, task.title, status_code=404)
+                response = self.client.post(
+                    reverse("projects:update_task_status", args=[self.project.pk, task.pk]),
+                    {"status": Task.Status.TODO},
+                )
+                self.assertEqual(response.status_code, 404)
+        task.refresh_from_db()
+        self.assertEqual(task.status, Task.Status.DONE)
+
+
 class TaskDetailTests(TestCase):
     @classmethod
     def setUpTestData(cls):

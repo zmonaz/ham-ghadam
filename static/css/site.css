@@ -124,6 +124,9 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 17px; }
 .task-list-card { padding: 22px; }
 .task-list-card .section-heading { margin: 0 0 13px; }
+.project-progress { margin-block-end: 20px; }
+.project-progress-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-block-end: 8px; font-size: .875rem; font-weight: 600; }
+.project-progress progress { display: block; inline-size: 100%; accent-color: var(--accent); }
 .count-pill { color: var(--accent); background: #efeeff; }
 .task-row { display: flex; align-items: center; gap: 11px; padding: 13px 2px; border-top: 1px solid #f0f1f5; font-size: 12px; }
 .task-check { display: grid; place-items: center; width: 18px; height: 18px; color: white; border: 1px solid #d8deea; border-radius: 6px; font-size: 11px; }

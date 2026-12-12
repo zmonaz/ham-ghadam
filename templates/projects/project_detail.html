@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n l10n %}
 {% block title %}{{ project.title }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
@@ -11,6 +11,13 @@
     <div class="section-heading">
       <div><h2>{% translate "Project tasks" %}</h2><p>{% translate "Move tasks between columns using the status buttons." %}</p></div>
       <span class="count-pill">{{ task_count }}</span>
+    </div>
+    <div class="project-progress">
+      <div class="project-progress-heading">
+        <label for="project-progress">{% translate "Project progress" %}</label>
+        <bdi dir="ltr">{% blocktranslate with percentage=progress_percentage_display %}{{ percentage }}%{% endblocktranslate %}</bdi>
+      </div>
+      <progress id="project-progress" value="{{ progress_percentage|unlocalize }}" max="100"></progress>
     </div>
     <div class="kanban-board">
       {% for column in task_columns %}
