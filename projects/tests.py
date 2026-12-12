@@ -596,6 +596,148 @@ class TaskCommentTests(TestCase):
         self.assertEqual(Comment.objects.count(), 1)
 
 
+class TaskCommentDisplayTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="discussion-owner")
+        cls.member = User.objects.create_user(username="discussion-member")
+        cls.outsider = User.objects.create_user(username="discussion-outsider")
+        cls.project = Project.objects.create(title="Discussion project", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.task = Task.objects.create(project=cls.project, title="Discussion task")
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def detail_url(self, project=None, task=None):
+        return reverse(
+            "projects:task_detail",
+            args=[(project or self.project).pk, (task or self.task).pk],
+        )
+
+    def test_comments_show_authors_and_tehran_jalali_times_in_stable_chronological_order(self):
+        later = Comment.objects.create(task=self.task, author=self.owner, body="After midnight")
+        first = Comment.objects.create(task=self.task, author=self.member, body="Before midnight")
+        tied = Comment.objects.create(task=self.task, author=self.owner, body="Same timestamp")
+        Comment.objects.filter(pk=later.pk).update(
+            created_at=datetime(2026, 3, 20, 20, 30, tzinfo=datetime_timezone.utc),
+        )
+        Comment.objects.filter(pk__in=[first.pk, tied.pk]).update(
+            created_at=datetime(2026, 3, 20, 20, 29, tzinfo=datetime_timezone.utc),
+        )
+        with timezone.override("Asia/Tehran"):
+            for actor in [self.owner, self.member]:
+                with self.subTest(actor=actor):
+                    self.client.force_login(actor)
+                    response = self.client.get(self.detail_url())
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(list(response.context["comments"]), [first, tied, later])
+                    html = response.content.decode()
+                    positions = [html.index(f'id="comment-{comment.pk}"') for comment in [first, tied, later]]
+                    self.assertEqual(positions, sorted(positions))
+                    for author in [self.owner, self.member]:
+                        self.assertContains(response, f"<strong><bdi>{author.username}</bdi></strong>", html=True)
+                    self.assertContains(response, "\u06f1\u06f4\u06f0\u06f4/\u06f1\u06f2/\u06f2\u06f9 \u06f2\u06f3:\u06f5\u06f9", count=2)
+                    self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1 \u06f0\u06f0:\u06f0\u06f0", count=1)
+                    self.assertNotContains(response, "2026-03")
+                    self.assertNotContains(response, gettext("No comments yet."))
+
+    def test_comment_text_and_author_are_escaped_and_line_breaks_are_preserved(self):
+        author = User.objects.create_user(username='<b onclick="alert(1)">author</b>')
+        body = '<script>alert("comment")</script>\n<img src=x onerror=alert(1)>\n& final line'
+        create_task_comment(task=self.task, actor=self.member, body=body)
+        Comment.objects.filter(task=self.task).update(author=author)
+        response = self.client.get(self.detail_url())
+        self.assertContains(
+            response,
+            '<p class="task-comment-body" dir="auto">&lt;script&gt;alert(&quot;comment&quot;)&lt;/script&gt;'
+            '<br>&lt;img src=x onerror=alert(1)&gt;<br>&amp; final line</p>',
+            html=True,
+        )
+        self.assertContains(response, "&lt;b onclick=&quot;alert(1)&quot;&gt;author&lt;/b&gt;")
+        self.assertNotContains(response, '<script>alert("comment")</script>')
+        self.assertNotContains(response, '<img src=x onerror=alert(1)>')
+        self.assertNotContains(response, '<b onclick="alert(1)">')
+
+    def test_empty_discussion_has_a_translated_message_and_comment_form(self):
+        response = self.client.get(self.detail_url())
+        self.assertContains(response, gettext("Comments"))
+        self.assertContains(response, gettext("No comments yet."))
+        self.assertNotEqual(gettext("Comments"), "Comments")
+        self.assertNotEqual(gettext("No comments yet."), "No comments yet.")
+        self.assertNotContains(response, '<ol class="task-comment-list"')
+        self.assertContains(response, 'name="body"')
+        self.assertFalse(response.context["comment_form"].is_bound)
+
+    def test_invalid_comment_keeps_the_discussion_and_can_be_corrected(self):
+        existing = create_task_comment(task=self.task, actor=self.owner, body="Keep this discussion")
+        comment_url = reverse("projects:add_comment", args=[self.project.pk, self.task.pk])
+        response = self.client.post(comment_url, {"body": " \n "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["comments"]), [existing])
+        self.assertContains(response, existing.body)
+        self.assertContains(response, gettext("Enter a comment."))
+        self.assertContains(response, 'aria-describedby="id_body_error"')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertTrue(response.context["comment_form"].is_bound)
+        self.assertEqual(Comment.objects.count(), 1)
+
+        response = self.client.post(comment_url, {"body": "Corrected comment\nNext line"}, follow=True)
+        self.assertRedirects(response, self.detail_url())
+        self.assertContains(response, gettext("Comment added."))
+        self.assertContains(response, existing.body)
+        self.assertContains(response, "Corrected comment<br>Next line", html=True)
+        self.assertEqual(Comment.objects.count(), 2)
+        self.assertFalse(response.context["comment_form"].is_bound)
+
+    def test_comments_are_scoped_to_the_task_on_details_and_invalid_submission(self):
+        own_comment = create_task_comment(task=self.task, actor=self.owner, body="Visible discussion")
+        same_project_task = Task.objects.create(project=self.project, title="Separate task")
+        other_project = Project.objects.create(title="Other visible project", owner=self.member)
+        private_project = Project.objects.create(title="Private discussion project", owner=self.outsider)
+        hidden_comments = [
+            Comment.objects.create(task=same_project_task, author=self.owner, body="Separate task comment"),
+        ]
+        for project, author in [(other_project, self.member), (private_project, self.outsider)]:
+            task = Task.objects.create(project=project, title="Other task", assignee=self.member)
+            hidden_comments.append(Comment.objects.create(task=task, author=author, body=f"Hidden {project.pk}"))
+        for response in [
+            self.client.get(self.detail_url()),
+            self.client.post(reverse("projects:add_comment", args=[self.project.pk, self.task.pk]), {"body": ""}),
+        ]:
+            with self.subTest(path=response.wsgi_request.path):
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(list(response.context["comments"]), [own_comment])
+                self.assertContains(response, own_comment.body)
+                for comment in hidden_comments:
+                    self.assertNotContains(response, comment.body)
+                    self.assertNotContains(response, f'id="comment-{comment.pk}"')
+        response = self.client.get(self.detail_url(project=other_project))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, own_comment.body, status_code=404)
+
+    def test_guest_nonmember_and_removed_member_cannot_read_existing_comments(self):
+        comment = create_task_comment(task=self.task, actor=self.member, body="Members only comment")
+        self.client.logout()
+        response = self.client.get(self.detail_url())
+        self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.detail_url()}')
+        self.client.force_login(self.outsider)
+        response = self.client.get(self.detail_url())
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, comment.body, status_code=404)
+        self.client.force_login(self.owner)
+        self.client.post(reverse("projects:remove_member", args=[self.project.pk, self.membership.pk]))
+        self.client.force_login(self.member)
+        response = self.client.get(self.detail_url())
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, comment.body, status_code=404)
+        self.client.force_login(self.owner)
+        response = self.client.get(self.detail_url())
+        self.assertContains(response, comment.body)
+        self.assertContains(response, self.member.username)
+        self.assertEqual(Comment.objects.count(), 1)
+
+
 class TaskDateTests(TestCase):
     @classmethod
     def setUpTestData(cls):

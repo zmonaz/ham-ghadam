@@ -85,6 +85,15 @@ def create_task(request, pk):
     )
 
 
+def _task_context(project, task, comment_form=None):
+    return {
+        "project": project,
+        "task": task,
+        "comments": task.comments.select_related("author").order_by("created_at", "pk"),
+        "comment_form": comment_form if comment_form is not None else CommentForm(),
+    }
+
+
 @login_required
 def task_detail(request, pk, task_pk):
     project = _get_project(request.user, pk)
@@ -92,7 +101,7 @@ def task_detail(request, pk, task_pk):
     return render(
         request,
         "projects/task_detail.html",
-        {"project": project, "task": task, "comment_form": CommentForm()},
+        _task_context(project, task),
     )
 
 
@@ -109,7 +118,7 @@ def add_comment(request, pk, task_pk):
     return render(
         request,
         "projects/task_detail.html",
-        {"project": project, "task": task, "comment_form": form},
+        _task_context(project, task, comment_form=form),
     )
 
 

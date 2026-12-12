@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n jalali %}
 {% block title %}{{ task.title }} | {% translate "Task details" %}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'projects:detail' project.pk %}">{% translate "Back to project" %}</a>
@@ -12,6 +12,24 @@
   </dl>
   {% include "projects/_task_dates.html" %}
   <a class="button button-primary" href="{% url 'projects:edit_task' project.pk task.pk %}">{% translate "Edit task" %}</a>
+  <section class="task-comment-section">
+    <h2>{% translate "Comments" %}</h2>
+    {% if comments %}
+      <ol class="task-comment-list" role="list">
+        {% for comment in comments %}
+          <li class="task-comment" id="comment-{{ comment.pk }}">
+            <div class="task-comment-meta">
+              <strong><bdi>{{ comment.author.username }}</bdi></strong>
+              <span>{% translate "Created at" %}: <bdi dir="ltr">{{ comment.created_at|jalali_datetime }}</bdi></span>
+            </div>
+            <p class="task-comment-body" dir="auto">{{ comment.body|linebreaksbr }}</p>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="empty-inline">{% translate "No comments yet." %}</p>
+    {% endif %}
+  </section>
   <section class="task-comment-section">
     <h2 id="add-comment-heading">{% translate "Add comment" %}</h2>
     <form method="post" action="{% url 'projects:add_comment' project.pk task.pk %}" class="form-stack" aria-labelledby="add-comment-heading">
