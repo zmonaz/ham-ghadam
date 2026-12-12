@@ -1,8 +1,11 @@
-from django.contrib.auth.models import User
-from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser, User
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils.translation import gettext
 
-from .models import Project, Task
+from .models import Project, ProjectMember, Task
+from .services import change_task_status, create_project_task, update_project_task
 
 
 class ProjectWorkflowTests(TestCase):
@@ -37,3 +40,223 @@ class ProjectWorkflowTests(TestCase):
         response = self.client.get(reverse("projects:detail", args=[project.pk]))
 
         self.assertEqual(response.status_code, 404)
+
+    def test_project_admin_can_add_member_and_member_can_view_project(self):
+        project = Project.objects.create(title="Team project", owner=self.user)
+        member = User.objects.create_user(username="member", password="test-pass-123")
+
+        response = self.client.post(
+            reverse("projects:add_member", args=[project.pk]),
+            {"username": member.username},
+        )
+
+        self.assertRedirects(response, reverse("projects:detail", args=[project.pk]))
+        self.assertTrue(project.memberships.filter(user=member).exists())
+
+        self.client.force_login(member)
+        response = self.client.get(reverse("projects:detail", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_regular_member_cannot_add_member(self):
+        project = Project.objects.create(title="Team project", owner=self.user)
+        member = User.objects.create_user(username="member", password="test-pass-123")
+        ProjectMember.objects.create(
+            project=project,
+            user=member,
+            role=ProjectMember.Role.MEMBER,
+        )
+        outsider = User.objects.create_user(username="outsider", password="test-pass-123")
+        self.client.force_login(member)
+
+        response = self.client.post(
+            reverse("projects:add_member", args=[project.pk]),
+            {"username": outsider.username},
+        )
+
+        self.assertRedirects(response, reverse("projects:detail", args=[project.pk]))
+        self.assertFalse(project.memberships.filter(user=outsider).exists())
+
+
+class TaskBoardTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="board-owner")
+        cls.member = User.objects.create_user(username="board-member")
+        cls.outsider = User.objects.create_user(username="board-outsider")
+        cls.project = Project.objects.create(title="Team board", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.task = Task.objects.create(
+            project=cls.project,
+            title="Prepare report",
+            assignee=cls.member,
+        )
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def task_url(self, name, task=None, project=None):
+        return reverse(
+            f"projects:{name}",
+            args=[(project or self.project).pk, (task or self.task).pk],
+        )
+
+    def test_board_groups_tasks_by_status_and_renders_empty_columns(self):
+        response = self.client.get(reverse("projects:detail", args=[self.project.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        columns = response.context["task_columns"]
+        self.assertEqual([column["status"] for column in columns], Task.Status.values)
+        self.assertEqual([column["tasks"] for column in columns], [[self.task], [], []])
+        self.assertContains(response, self.task.title)
+        self.assertContains(response, f'id="task-{self.task.pk}"', count=1)
+        self.assertContains(response, "kanban-empty", count=2)
+        self.assertNotEqual(gettext("Assignee"), "Assignee")
+        self.assertContains(response, gettext("Assignee"))
+
+    def test_member_can_create_task_assigned_to_project_owner(self):
+        response = self.client.post(
+            reverse("projects:create_task", args=[self.project.pk]),
+            {"title": "Review report", "status": Task.Status.IN_PROGRESS, "assignee": self.owner.pk},
+        )
+
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        task = self.project.tasks.get(title="Review report")
+        self.assertEqual(task.assignee, self.owner)
+        self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+
+    def test_create_rejects_assignee_from_another_project_and_keeps_board(self):
+        other_project = Project.objects.create(title="Other team", owner=self.outsider)
+        ProjectMember.objects.create(project=other_project, user=self.outsider)
+
+        response = self.client.post(
+            reverse("projects:create_task", args=[self.project.pk]),
+            {"title": "Invalid assignment", "assignee": self.outsider.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("assignee", response.context["task_form"].errors)
+        self.assertEqual(response.context["task_count"], 1)
+        self.assertFalse(self.project.tasks.filter(title="Invalid assignment").exists())
+        self.assertNotContains(response, self.outsider.username)
+
+    def test_member_can_edit_and_unassign_task(self):
+        response = self.client.get(self.task_url("edit_task"))
+        self.assertEqual(response.context["form"].initial["assignee"], self.member.pk)
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            self.task_url("edit_task"),
+            {"title": "Final report", "status": Task.Status.DONE, "assignee": ""},
+        )
+
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Final report")
+        self.assertEqual(self.task.status, Task.Status.DONE)
+        self.assertIsNone(self.task.assignee)
+
+    def test_invalid_edit_preserves_saved_task(self):
+        for changes, error_field in [
+            ({"title": ""}, "title"),
+            ({"status": "ARCHIVED"}, "status"),
+            ({"assignee": self.outsider.pk}, "assignee"),
+        ]:
+            with self.subTest(error_field=error_field):
+                payload = {"title": "Changed report", "status": Task.Status.DONE, "assignee": ""}
+                response = self.client.post(self.task_url("edit_task"), payload | changes)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(error_field, response.context["form"].errors)
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.title, "Prepare report")
+                self.assertEqual(self.task.status, Task.Status.TODO)
+                self.assertEqual(self.task.assignee, self.member)
+
+    def test_quick_status_changes_preserve_title_and_assignee(self):
+        for status in [Task.Status.IN_PROGRESS, Task.Status.DONE, Task.Status.TODO]:
+            with self.subTest(status=status):
+                response = self.client.post(self.task_url("update_task_status"), {"status": status})
+                self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.status, status)
+                self.assertEqual(self.task.title, "Prepare report")
+                self.assertEqual(self.task.assignee, self.member)
+
+    def test_quick_status_rejects_invalid_or_missing_status_and_get(self):
+        for payload in [{"status": "ARCHIVED"}, {}]:
+            with self.subTest(payload=payload):
+                response = self.client.post(self.task_url("update_task_status"), payload)
+                self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                self.task.refresh_from_db()
+                self.assertEqual(self.task.status, Task.Status.TODO)
+        self.assertEqual(self.client.get(self.task_url("update_task_status")).status_code, 405)
+
+    def test_task_changes_are_scoped_to_visible_project(self):
+        own_project = Project.objects.create(title="Outsider project", owner=self.outsider)
+        self.client.force_login(self.outsider)
+
+        for project in [self.project, own_project]:
+            for name in ["edit_task", "update_task_status"]:
+                with self.subTest(project=project.pk, name=name):
+                    response = self.client.post(
+                        self.task_url(name, project=project),
+                        {"title": "Unauthorized", "status": Task.Status.DONE},
+                    )
+                    self.assertEqual(response.status_code, 404)
+        response = self.client.post(
+            reverse("projects:create_task", args=[self.project.pk]), {"title": "Unauthorized"}
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.get(self.task_url("edit_task")).status_code, 404)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.status, Task.Status.TODO)
+
+    def test_services_enforce_membership_assignee_and_status_rules(self):
+        for actor in [self.outsider, AnonymousUser()]:
+            with self.subTest(actor=actor):
+                with self.assertRaises(PermissionDenied):
+                    change_task_status(task=self.task, actor=actor, new_status=Task.Status.DONE)
+                with self.assertRaises(PermissionDenied):
+                    create_project_task(project=self.project, actor=actor, title="Blocked")
+        with self.assertRaises(ValidationError):
+            create_project_task(
+                project=self.project, actor=self.member, title="Blocked", assignee=self.outsider
+            )
+        with self.assertRaises(ValidationError):
+            update_project_task(
+                task=self.task, actor=self.member, title="Blocked",
+                status=Task.Status.TODO, assignee=self.outsider,
+            )
+        with self.assertRaises(ValidationError):
+            change_task_status(task=self.task, actor=self.member, new_status="ARCHIVED")
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assignee, self.member)
+        self.assertEqual(self.task.title, "Prepare report")
+
+    def test_removing_member_unassigns_only_this_projects_tasks(self):
+        other_project = Project.objects.create(title="Other team", owner=self.member)
+        other_task = Task.objects.create(project=other_project, title="Other report", assignee=self.member)
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            reverse("projects:remove_member", args=[self.project.pk, self.membership.pk])
+        )
+
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        self.task.refresh_from_db()
+        other_task.refresh_from_db()
+        self.assertIsNone(self.task.assignee)
+        self.assertEqual(other_task.assignee, self.member)
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(self.task_url("edit_task")).status_code, 404)
+
+    def test_status_post_requires_csrf_and_authentication(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.member)
+        response = client.post(self.task_url("update_task_status"), {"status": Task.Status.DONE})
+        self.assertEqual(response.status_code, 403)
+        self.client.logout()
+        response = self.client.post(self.task_url("update_task_status"), {"status": Task.Status.DONE})
+        self.assertRedirects(
+            response,
+            f'{reverse("accounts:login")}?next={self.task_url("update_task_status")}',
+        )

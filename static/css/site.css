@@ -23,7 +23,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font-family: inherit; }
 a { color: inherit; text-decoration: none; }
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 .topbar { height: 76px; padding: 0 max(calc((100vw - 1120px) / 2), 24px); display: flex; align-items: center; gap: 42px; background: rgba(255,255,255,.9); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; white-space: nowrap; }
 .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; color: white; background: var(--accent); border-radius: 11px; }
@@ -85,8 +85,13 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .form-card { max-width: 480px; margin: 0 auto; }
 .form-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
 .form-stack label { margin-top: 4px; color: #4c5870; font-size: 12px; font-weight: 600; }
-.form-stack input, .form-stack textarea { width: 100%; padding: 12px 13px; color: var(--ink); background: #fbfcfe; border: 1px solid #dfe4ed; border-radius: 9px; outline: none; }
-.form-stack input:focus, .form-stack textarea:focus { border-color: #9993ee; box-shadow: 0 0 0 3px #6258d91c; }
+.form-stack input, .form-stack textarea, .form-stack select { width: 100%; min-block-size: 48px; padding: 12px 13px; font-size: 1rem; color: var(--ink); background: #fbfcfe; border: 1px solid #748097; border-radius: 9px; }
+.form-stack :is(input, textarea, select):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
+.form-field { min-width: 0; }
+.form-field label { display: inline-block; margin-block-end: 7px; }
+.required-mark { color: #59657b; font-size: 11px; }
+.form-stack [aria-invalid="true"] { border-color: #b43e48; }
+.field-error ul { padding-inline-start: 20px; }
 .form-stack .help-text, .help-text { color: var(--muted); font-size: 10px; line-height: 1.8; }
 .help-text ul { margin: 4px 0; padding-right: 18px; }
 .field-error, .form-errors { color: #b43e48; font-size: 11px; }
@@ -127,8 +132,47 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .task-form-card { padding: 22px; }
 .task-form-card h2 { margin: 0; font-size: 16px; }
 .task-form-card .form-stack { margin-top: 15px; }
+.member-card { margin-top: 17px; padding: 22px; }
+.member-card .section-heading { margin: 0 0 10px; }
+.member-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.member-row { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 9px; border: 1px solid #f0f1f5; border-radius: 10px; }
+.member-avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; color: var(--accent); background: #efeeff; border-radius: 50%; font-size: 12px; }
+.member-row div { display: flex; flex-direction: column; flex: 1; }
+.member-row strong { font-size: 12px; }
+.member-row small { color: var(--muted); font-size: 10px; }
+.member-remove { color: #b43e48; padding: 7px 9px; }
+.member-form { max-width: 360px; }
 .messages { margin-bottom: 20px; }
-.message { padding: 12px 15px; color: #315b4f; background: var(--mint); border-radius: 9px; font-size: 12px; }
+.message { padding: 12px 15px; color: #4c5870; background: #eef1f6; border-radius: 9px; font-size: 12px; }
+.message.success { color: #315b4f; background: var(--mint); }
+.message.error { color: #9f2834; background: #fdecef; }
+.message.warning { color: #765d2b; background: #fff8e9; }
+.message.info { color: #245484; background: #eaf3fd; }
+.kanban-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kanban-column { min-width: 0; padding: 12px; background: #f7f8fc; border-radius: 12px; border-block-start: 3px solid #8791a5; }
+.kanban-in_progress { border-block-start-color: var(--accent); }
+.kanban-done { border-block-start-color: #287c61; }
+.kanban-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 14px; }
+.kanban-heading h3 { margin: 0; font-size: 13px; }
+.kanban-tasks, .assigned-task-list { list-style: none; margin: 0; padding: 0; }
+.kanban-tasks { display: grid; gap: 10px; }
+.kanban-task { min-width: 0; padding: 13px; background: white; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.kanban-task h4 { margin: 0 0 10px; font-size: 14px; line-height: 1.8; }
+.task-assignee { margin-block-end: 5px; color: #59657b; font-size: 12px; }
+.task-edit { display: inline-flex; align-items: center; min-block-size: 48px; color: var(--accent-dark); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.task-status-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.task-status-actions .button { flex: 1 1 90px; min-block-size: 48px; padding: 8px; font-size: 11px; }
+.kanban-empty { padding-block: 12px; color: #59657b; font-size: 12px; line-height: 1.9; }
+.dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.assigned-task-list { display: grid; gap: 10px; }
+.assigned-task-link { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px; background: white; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.assigned-task-link > span { color: #59657b; font-size: 12px; }
+:where(.task-edit, .task-status-actions button, .assigned-task-link):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 3px; }
+.visually-hidden { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
+
+@media (max-width: 1100px) {
+  .task-layout { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 760px) {
   .topbar { height: auto; min-height: 68px; flex-wrap: wrap; gap: 12px 20px; padding: 14px 20px; }
@@ -141,9 +185,10 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
   .feature-row { grid-template-columns: 1fr; gap: 20px; }
   .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .task-layout { grid-template-columns: 1fr; }
+  .kanban-board, .member-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  .project-grid, .stats-grid { grid-template-columns: 1fr; }
+  .project-grid, .stats-grid, .dashboard-stats { grid-template-columns: 1fr; }
   .dashboard-heading { align-items: flex-start; flex-direction: column; }
   .dashboard-heading h1 { font-size: 25px; }
   .content-card { padding: 22px; }

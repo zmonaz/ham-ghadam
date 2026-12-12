@@ -1,0 +1,113 @@
+msgid ""
+msgstr ""
+"Language: fa\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Task title"
+msgstr "عنوان کار"
+
+msgid "Status"
+msgstr "وضعیت"
+
+msgid "Assignee"
+msgstr "مسئول انجام"
+
+msgid "Unassigned"
+msgstr "بدون مسئول"
+
+msgid "Select an assignee from this project."
+msgstr "مسئول انجام را از اعضای همین پروژه انتخاب کنید."
+
+msgid "Select a valid task status."
+msgstr "وضعیت معتبری برای کار انتخاب کنید."
+
+msgid "This member does not belong to this project."
+msgstr "این عضو متعلق به این پروژه نیست."
+
+msgid "The project owner cannot be removed."
+msgstr "مالک پروژه قابل حذف نیست."
+
+msgid "Task updated."
+msgstr "کار ویرایش شد."
+
+msgid "Task status updated."
+msgstr "وضعیت کار تغییر کرد."
+
+msgid "Project tasks"
+msgstr "کارهای پروژه"
+
+msgid "Move tasks between columns using the status buttons."
+msgstr "با دکمه‌های وضعیت، کارها را بین ستون‌ها جابه‌جا کنید."
+
+msgid "Edit"
+msgstr "ویرایش"
+
+msgid "No tasks in this column."
+msgstr "در این ستون کاری ثبت نشده است."
+
+msgid "Add task"
+msgstr "افزودن کار"
+
+msgid "Create task"
+msgstr "ثبت کار"
+
+msgid "Check the highlighted fields and try again."
+msgstr "فیلدهای مشخص‌شده را بررسی کنید و دوباره تلاش کنید."
+
+msgid "required"
+msgstr "الزامی"
+
+msgid "Edit task"
+msgstr "ویرایش کار"
+
+msgid "Back to project"
+msgstr "بازگشت به پروژه"
+
+msgid "Save changes"
+msgstr "ذخیره تغییرات"
+
+msgid "Cancel"
+msgstr "انصراف"
+
+msgid "Status summary"
+msgstr "خلاصه وضعیت"
+
+msgid "Assigned to me"
+msgstr "کارهای من"
+
+msgid "Open tasks assigned to you"
+msgstr "کارهای بازی که مسئول انجام آن‌ها هستید"
+
+msgid "My projects"
+msgstr "پروژه‌های من"
+
+msgid "Projects you own or have joined"
+msgstr "پروژه‌هایی که ساخته‌اید یا عضو آن‌ها هستید"
+
+msgid "My open tasks"
+msgstr "کارهای باز من"
+
+msgid "Up to 10 tasks; open a project to see its full board."
+msgstr "حداکثر ۱۰ کار؛ برای دیدن تمام کارها، تابلوی پروژه را باز کنید."
+
+msgid "You have no open assigned tasks."
+msgstr "کار بازی به شما واگذار نشده است."
+
+msgid "Add teammates"
+msgstr "افزودن هم‌تیمی"
+
+msgid "Project admins can add teammates by username in the project page."
+msgstr "مدیران پروژه می‌توانند در صفحه پروژه، هم‌تیمی‌ها را با نام کاربری اضافه کنند."
+
+msgid "Enter a title, choose a status and optionally assign a project member."
+msgstr "عنوان و وضعیت کار را وارد کنید و در صورت نیاز یکی از اعضای پروژه را مسئول انجام آن قرار دهید."
+
+msgid "Follow your tasks"
+msgstr "پیگیری کارها"
+
+msgid "Use the three board columns and status buttons. Edit a task to change its title or assignee. Your open assigned tasks also appear on your dashboard."
+msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای تغییر عنوان یا مسئول، ویرایش کار را باز کنید. کارهای باز شما در داشبورد هم نمایش داده می‌شوند."
+
+msgid "Comments, Jalali dates, Gantt charts and PDF export are planned for the next phase."
+msgstr "نظرات، تاریخ‌های شمسی، گانت چارت و خروجی PDF برای مرحله بعد در نظر گرفته شده‌اند."

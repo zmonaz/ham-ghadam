@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% block title %}{{ project.title }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
@@ -7,21 +8,71 @@
 </section>
 <div class="task-layout">
   <section class="content-card task-list-card">
-    <div class="section-heading"><div><h2>کارهای پروژه</h2><p>کارهای انجام‌نشده</p></div><span class="count-pill">{{ project.tasks.count }}</span></div>
-    {% for task in project.tasks.all %}
-      <div class="task-row"><span class="task-check">{% if task.status == "DONE" %}✓{% endif %}</span><span>{{ task.title }}</span><span class="status-tag">{{ task.get_status_display }}</span></div>
-    {% empty %}
-      <div class="empty-inline">هنوز کاری برای این پروژه ثبت نشده است.</div>
-    {% endfor %}
+    <div class="section-heading">
+      <div><h2>{% translate "Project tasks" %}</h2><p>{% translate "Move tasks between columns using the status buttons." %}</p></div>
+      <span class="count-pill">{{ task_count }}</span>
+    </div>
+    <div class="kanban-board">
+      {% for column in task_columns %}
+        <section class="kanban-column kanban-{{ column.status|lower }}">
+          <div class="kanban-heading"><h3>{{ column.label }}</h3><span class="count-pill">{{ column.tasks|length }}</span></div>
+          <ul class="kanban-tasks" role="list">
+            {% for task in column.tasks %}
+              <li>
+                <article class="kanban-task" id="task-{{ task.pk }}">
+                  <h4 id="task-title-{{ task.pk }}">{{ task.title }}</h4>
+                  <p class="task-assignee">{% translate "Assignee" %}: {% if task.assignee %}<bdi>{{ task.assignee.username }}</bdi>{% else %}{% translate "Unassigned" %}{% endif %}</p>
+                  <a class="task-edit" href="{% url 'projects:edit_task' project.pk task.pk %}">{% translate "Edit" %}<span class="visually-hidden"> {{ task.title }}</span></a>
+                  <form method="post" action="{% url 'projects:update_task_status' project.pk task.pk %}" class="task-status-actions" aria-labelledby="task-title-{{ task.pk }}">
+                    {% csrf_token %}
+                    {% for status, label in task_statuses %}
+                      {% if status != task.status %}
+                        <button class="button button-outline" type="submit" name="status" value="{{ status }}" aria-describedby="task-title-{{ task.pk }}">{{ label }}</button>
+                      {% endif %}
+                    {% endfor %}
+                  </form>
+                </article>
+              </li>
+            {% empty %}
+              <li class="kanban-empty">{% translate "No tasks in this column." %}</li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endfor %}
+    </div>
   </section>
   <aside class="content-card task-form-card">
-    <h2>افزودن کار</h2>
-    <form method="post" action="{% url 'projects:create_task' project.pk %}" class="form-stack">
+    <h2 id="create-task-heading">{% translate "Add task" %}</h2>
+    <form method="post" action="{% url 'projects:create_task' project.pk %}" class="form-stack" aria-labelledby="create-task-heading">
       {% csrf_token %}
-      <label for="{{ task_form.title.id_for_label }}">عنوان کار</label>{{ task_form.title }}
-      {% if task_form.title.errors %}<div class="field-error">{{ task_form.title.errors }}</div>{% endif %}
-      <button class="button button-primary" type="submit">ثبت کار</button>
+      {% include "projects/_task_fields.html" with form=task_form %}
+      <button class="button button-primary" type="submit">{% translate "Create task" %}</button>
     </form>
   </aside>
 </div>
+{% if can_manage_members %}
+<section class="content-card member-card">
+  <div class="section-heading"><div><h2>اعضای پروژه</h2><p>مدیریت دسترسی هم‌تیمی‌ها</p></div></div>
+  <div class="member-list">
+    {% for membership in memberships %}
+      <div class="member-row">
+        <span class="member-avatar">{{ membership.user.username|first|upper }}</span>
+        <div><strong>{{ membership.user.username }}</strong><small>{{ membership.get_role_display }}</small></div>
+        {% if membership.user != project.owner %}
+          <form method="post" action="{% url 'projects:remove_member' project.pk membership.pk %}">
+            {% csrf_token %}
+            <button class="button button-quiet member-remove" type="submit">حذف</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  <form method="post" action="{% url 'projects:add_member' project.pk %}" class="form-stack member-form">
+    {% csrf_token %}
+    <label for="{{ member_form.username.id_for_label }}">{{ member_form.username.label }}</label>
+    {{ member_form.username }}
+    <button class="button button-primary" type="submit">افزودن عضو</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

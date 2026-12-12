@@ -1,0 +1,119 @@
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.db.models import Q
+from django.utils.translation import gettext_lazy as _
+
+from .models import Project, ProjectMember, Task
+
+
+User = get_user_model()
+
+
+def visible_projects(user):
+    if not user.is_authenticated:
+        return Project.objects.none()
+    return Project.objects.filter(
+        Q(owner=user)
+        | Q(pk__in=ProjectMember.objects.filter(user=user).values("project_id"))
+    )
+
+
+def create_project_with_owner(*, title, description, owner):
+    with transaction.atomic():
+        project = Project.objects.create(
+            title=title,
+            description=description,
+            owner=owner,
+        )
+        ProjectMember.objects.create(
+            project=project,
+            user=owner,
+            role=ProjectMember.Role.ADMIN,
+        )
+    return project
+
+
+def is_project_member(project, user):
+    if not user.is_authenticated:
+        return False
+    if project.owner_id == user.pk:
+        return True
+    return project.memberships.filter(user=user).exists()
+
+
+def require_project_member(project, user):
+    if not is_project_member(project, user):
+        raise PermissionDenied("شما عضو این پروژه نیستید.")
+
+
+def is_project_admin(project, user):
+    if not user.is_authenticated:
+        return False
+    if project.owner_id == user.pk:
+        return True
+    return project.memberships.filter(user=user, role=ProjectMember.Role.ADMIN).exists()
+
+
+def require_project_admin(project, user):
+    if not is_project_admin(project, user):
+        raise PermissionDenied("فقط مدیر پروژه می‌تواند اعضا را مدیریت کند.")
+
+
+def add_project_member(*, project, actor, username, role=ProjectMember.Role.MEMBER):
+    require_project_admin(project, actor)
+    try:
+        user = User.objects.get(username=username)
+    except User.DoesNotExist:
+        raise ValueError("کاربری با این نام کاربری پیدا نشد.")
+    if project.owner_id == user.pk:
+        raise ValueError("مالک پروژه در حال حاضر مدیر این پروژه است.")
+    membership, created = ProjectMember.objects.get_or_create(
+        project=project,
+        user=user,
+        defaults={"role": role},
+    )
+    if not created:
+        raise ValueError("این کاربر قبلاً به پروژه اضافه شده است.")
+    return membership
+
+
+def _save_project_task(task, actor):
+    require_project_member(task.project, actor)
+    if task.assignee_id and not is_project_member(task.project, task.assignee):
+        raise ValidationError({"assignee": _("Select an assignee from this project.")})
+    task.full_clean()
+    task.save()
+    return task
+
+
+def create_project_task(*, project, actor, title, status=Task.Status.TODO, assignee=None):
+    task = Task(project=project, title=title, status=status, assignee=assignee)
+    return _save_project_task(task, actor)
+
+
+def update_project_task(*, task, actor, title, status, assignee):
+    task.title = title
+    task.status = status
+    task.assignee = assignee
+    return _save_project_task(task, actor)
+
+
+def change_task_status(*, task, actor, new_status):
+    require_project_member(task.project, actor)
+    if new_status not in Task.Status.values:
+        raise ValidationError(_("Select a valid task status."))
+    task.status = new_status
+    task.save(update_fields=["status"])
+    return task
+
+
+@transaction.atomic
+def remove_project_member(*, project, actor, membership):
+    require_project_admin(project, actor)
+    if membership.project_id != project.pk:
+        raise ValidationError(_("This member does not belong to this project."))
+    if membership.user_id == project.owner_id:
+        raise PermissionDenied(_("The project owner cannot be removed."))
+    project.tasks.filter(assignee_id=membership.user_id).update(assignee=None)
+    membership.delete()

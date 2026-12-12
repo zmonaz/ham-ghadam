@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% block title %}راهنمای استفاده{% endblock %}
 {% block content %}
 <section class="content-card narrow">
@@ -7,8 +8,10 @@
   <ol class="steps">
     <li><strong>حساب بسازید</strong><p>برای نگهداری پروژه‌های شخصی خود ثبت‌نام کنید.</p></li>
     <li><strong>پروژه ایجاد کنید</strong><p>از داشبورد، عنوان و توضیح کوتاهی برای پروژه وارد کنید.</p></li>
-    <li><strong>کارها را اضافه کنید</strong><p>در صفحه‌ی پروژه، کارهای موردنظر را ثبت کنید.</p></li>
+    <li><strong>{% translate "Add teammates" %}</strong><p>{% translate "Project admins can add teammates by username in the project page." %}</p></li>
+    <li><strong>{% translate "Add task" %}</strong><p>{% translate "Enter a title, choose a status and optionally assign a project member." %}</p></li>
+    <li><strong>{% translate "Follow your tasks" %}</strong><p>{% translate "Use the three board columns and status buttons. Edit a task to change its title or assignee. Your open assigned tasks also appear on your dashboard." %}</p></li>
   </ol>
-  <p class="notice">این نسخه‌ی آغازین است؛ اعضای تیم، تاریخ‌های شمسی و گانت چارت در مراحل بعدی اضافه می‌شوند.</p>
+  <p class="notice">{% translate "Comments, Jalali dates, Gantt charts and PDF export are planned for the next phase." %}</p>
 </section>
 {% endblock %}

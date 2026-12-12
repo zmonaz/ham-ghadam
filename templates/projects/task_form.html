@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Edit task" %} | {{ task.title }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'projects:detail' project.pk %}">{% translate "Back to project" %}</a>
+<section class="content-card form-card">
+  <span class="eyebrow">{{ project.title }}</span>
+  <h1 id="edit-task-heading">{% translate "Edit task" %}</h1>
+  <form method="post" action="{% url 'projects:edit_task' project.pk task.pk %}" class="form-stack" aria-labelledby="edit-task-heading">
+    {% csrf_token %}
+    {% include "projects/_task_fields.html" %}
+    <button class="button button-primary" type="submit">{% translate "Save changes" %}</button>
+    <a class="button button-quiet" href="{% url 'projects:detail' project.pk %}">{% translate "Cancel" %}</a>
+  </form>
+</section>
+{% endblock %}

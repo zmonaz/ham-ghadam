@@ -1,6 +1,11 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+from django.utils.translation import gettext_lazy as _
 
 from .models import Project, Task
+
+User = get_user_model()
 
 
 class ProjectForm(forms.ModelForm):
@@ -16,9 +21,38 @@ class ProjectForm(forms.ModelForm):
 
 
 class TaskForm(forms.ModelForm):
+    def __init__(self, *args, project, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.project = project
+        self.fields["status"].required = False
+        self.fields["assignee"].queryset = User.objects.filter(
+            Q(pk=project.owner_id)
+            | Q(pk__in=project.memberships.values("user_id"))
+        ).order_by("username")
+        self.fields["assignee"].empty_label = _("Unassigned")
+
+    def clean_status(self):
+        return self.cleaned_data["status"] or self.instance.status
+
     class Meta:
         model = Task
-        fields = ("title",)
-        widgets = {
-            "title": forms.TextInput(attrs={"placeholder": "عنوان کار"}),
+        fields = ("title", "status", "assignee")
+        labels = {
+            "title": _("Task title"),
+            "status": _("Status"),
+            "assignee": _("Assignee"),
         }
+
+
+class ProjectMemberForm(forms.Form):
+    username = forms.CharField(
+        label="نام کاربری",
+        max_length=150,
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً: Mona"}),
+    )
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if not User.objects.filter(username=username).exists():
+            raise forms.ValidationError("کاربری با این نام کاربری پیدا نشد.")
+        return username
