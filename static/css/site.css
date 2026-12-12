@@ -173,6 +173,9 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .task-details-fields > div { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .task-details-fields dt { font-weight: 600; }
 .task-details-fields dd { margin: 0; }
+.task-comment-section { margin-block-start: 24px; padding-block-start: 24px; border-block-start: 1px solid var(--line); }
+.task-comment-section h2 { margin: 0; font-size: 18px; }
+.task-comment-section .button { min-block-size: 48px; }
 .task-status-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
 .task-status-actions .button { flex: 1 1 90px; min-block-size: 48px; padding: 8px; font-size: 11px; }
 .kanban-empty { padding-block: 12px; color: #59657b; font-size: 12px; line-height: 1.9; }

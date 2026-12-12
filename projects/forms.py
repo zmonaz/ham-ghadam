@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from .dates import JalaliDateField
-from .models import Project, Task
+from .models import Comment, Project, Task
 
 User = get_user_model()
 
@@ -46,6 +46,14 @@ class TaskForm(forms.ModelForm):
             "status": _("Status"),
             "assignee": _("Assignee"),
         }
+
+
+class CommentForm(forms.ModelForm):
+    class Meta:
+        model = Comment
+        fields = ("body",)
+        widgets = {"body": forms.Textarea(attrs={"rows": 4})}
+        error_messages = {"body": {"required": _("Enter a comment.")}}
 
 
 class ProjectMemberForm(forms.Form):

@@ -94,6 +94,21 @@ msgstr "ویرایش کار"
 msgid "Task details"
 msgstr "جزئیات کار"
 
+msgid "Comment"
+msgstr "متن نظر"
+
+msgid "Enter a comment."
+msgstr "متن نظر را وارد کنید."
+
+msgid "Add comment"
+msgstr "افزودن نظر"
+
+msgid "Post comment"
+msgstr "ثبت نظر"
+
+msgid "Comment added."
+msgstr "نظر ثبت شد."
+
 msgid "Back to project"
 msgstr "بازگشت به پروژه"
 
@@ -142,5 +157,5 @@ msgstr "پیگیری کارها"
 msgid "Use the three board columns and status buttons. Open a task from the board or dashboard to see its details, then use Edit task to update it."
 msgstr "کارها را در سه ستون تابلو دنبال کنید و با دکمه‌های وضعیت جابه‌جا کنید. برای دیدن جزئیات، کار را از تابلو یا داشبورد باز کنید؛ سپس با گزینهٔ ویرایش کار، اطلاعاتش را تغییر دهید."
 
-msgid "Comments, Gantt charts and PDF export are planned for the next phase."
-msgstr "نظرات، گانت چارت و خروجی PDF برای مرحله بعد در نظر گرفته شده‌اند."
+msgid "You can submit comments on task details. The comment list, Gantt charts and PDF export are planned for the next phase."
+msgstr "می‌توانید در صفحهٔ جزئیات کار نظر ثبت کنید. نمایش فهرست نظرات، گانت چارت و خروجی PDF برای مرحلهٔ بعد در نظر گرفته شده‌اند."

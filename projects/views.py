@@ -5,13 +5,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
-from .forms import ProjectForm, ProjectMemberForm, TaskForm
+from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
 from .models import ProjectMember, Task
 from .services import (
     add_project_member,
     change_task_status,
     create_project_task,
     create_project_with_owner,
+    create_task_comment,
     is_project_admin,
     remove_project_member,
     update_project_task,
@@ -91,7 +92,24 @@ def task_detail(request, pk, task_pk):
     return render(
         request,
         "projects/task_detail.html",
-        {"project": project, "task": task},
+        {"project": project, "task": task, "comment_form": CommentForm()},
+    )
+
+
+@login_required
+@require_POST
+def add_comment(request, pk, task_pk):
+    project = _get_project(request.user, pk)
+    task = get_object_or_404(project.tasks.select_related("assignee"), pk=task_pk)
+    form = CommentForm(request.POST)
+    if form.is_valid():
+        create_task_comment(task=task, actor=request.user, body=form.cleaned_data["body"])
+        messages.success(request, _("Comment added."))
+        return redirect("projects:task_detail", pk=project.pk, task_pk=task.pk)
+    return render(
+        request,
+        "projects/task_detail.html",
+        {"project": project, "task": task, "comment_form": form},
     )
 
 

@@ -152,3 +152,15 @@ class Task(models.Model):
             and self.status != self.Status.DONE
             and self.due_date < timezone.localdate()
         )
+
+
+class Comment(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    body = models.TextField(_("Comment"), error_messages={"blank": _("Enter a comment.")})
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def clean_fields(self, exclude=None):
+        if "body" not in (exclude or ()) and isinstance(self.body, str):
+            self.body = self.body.strip()
+        super().clean_fields(exclude=exclude)

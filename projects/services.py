@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from .models import Project, ProjectMember, Task
+from .models import Comment, Project, ProjectMember, Task
 
 
 User = get_user_model()
@@ -137,6 +137,14 @@ def change_task_status(*, task, actor, new_status):
     task.status = new_status
     task.save(update_fields=["status"])
     return task
+
+
+def create_task_comment(*, task, actor, body):
+    require_project_member(task.project, actor)
+    comment = Comment(task=task, author=actor, body=body)
+    comment.full_clean()
+    comment.save()
+    return comment
 
 
 @transaction.atomic

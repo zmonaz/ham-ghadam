@@ -12,5 +12,13 @@
   </dl>
   {% include "projects/_task_dates.html" %}
   <a class="button button-primary" href="{% url 'projects:edit_task' project.pk task.pk %}">{% translate "Edit task" %}</a>
+  <section class="task-comment-section">
+    <h2 id="add-comment-heading">{% translate "Add comment" %}</h2>
+    <form method="post" action="{% url 'projects:add_comment' project.pk task.pk %}" class="form-stack" aria-labelledby="add-comment-heading">
+      {% csrf_token %}
+      {% include "projects/_task_fields.html" with form=comment_form %}
+      <button class="button button-primary" type="submit">{% translate "Post comment" %}</button>
+    </form>
+  </section>
 </article>
 {% endblock %}
