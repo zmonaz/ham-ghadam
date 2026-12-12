@@ -112,6 +112,27 @@ class Task(models.Model):
             )
         ]
 
+    def clean_fields(self, exclude=None):
+        excluded = set(exclude or ())
+        errors = {}
+        for name in ("start_date", "due_date"):
+            if name in excluded:
+                continue
+            value = getattr(self, name)
+            if value == "":
+                setattr(self, name, None)
+            elif value is not None and not isinstance(value, (date, str)):
+                errors[name] = [ValidationError(_("Enter a valid date."), code="invalid")]
+        try:
+            super().clean_fields(exclude=excluded | errors.keys())
+        except ValidationError as error:
+            for name, field_errors in error.error_dict.items():
+                if name in ("start_date", "due_date"):
+                    field_errors = [ValidationError(_("Enter a valid date."), code="invalid")]
+                errors[name] = field_errors
+        if errors:
+            raise ValidationError(errors)
+
     def clean(self):
         super().clean()
         if (

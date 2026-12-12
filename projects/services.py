@@ -107,6 +107,13 @@ def update_project_task(
     *, task, actor, title, status, assignee,
     start_date=_UNSET, due_date=_UNSET,
 ):
+    original = {
+        "title": task.title,
+        "status": task.status,
+        "assignee": task.assignee,
+        "start_date": task.start_date,
+        "due_date": task.due_date,
+    }
     task.title = title
     task.status = status
     task.assignee = assignee
@@ -114,7 +121,13 @@ def update_project_task(
         task.start_date = start_date
     if due_date is not _UNSET:
         task.due_date = due_date
-    return _save_project_task(task, actor)
+    try:
+        return _save_project_task(task, actor)
+    except (ValidationError, PermissionDenied):
+        # A rejected update must not leak changed values into a later save.
+        for name, value in original.items():
+            setattr(task, name, value)
+        raise
 
 
 def change_task_status(*, task, actor, new_status):

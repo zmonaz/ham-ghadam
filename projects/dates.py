@@ -29,6 +29,8 @@ def format_jalali_datetime(value):
 
 
 def parse_jalali_date(value):
+    if not isinstance(value, str):
+        raise ValueError("Expected a Jalali date string.")
     value = digits.fa_to_en(value.strip())
     if not re.fullmatch(r"[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}", value):
         raise ValueError("Expected a Jalali date in YYYY/MM/DD format.")
@@ -62,7 +64,7 @@ class JalaliDateField(forms.DateField):
     def to_python(self, value):
         if isinstance(value, str):
             value = value.strip()
-        if value in self.empty_values:
+        if value is None or value == "":
             return None
         if isinstance(value, date):
             return _local_date(value)

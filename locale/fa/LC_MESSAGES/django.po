@@ -22,6 +22,9 @@ msgstr "مهلت پایان"
 msgid "Due date cannot be before the start date."
 msgstr "مهلت پایان نمی‌تواند قبل از تاریخ شروع باشد."
 
+msgid "Enter a valid date."
+msgstr "تاریخ معتبری وارد کنید."
+
 msgid "Created at"
 msgstr "زمان ایجاد"
 

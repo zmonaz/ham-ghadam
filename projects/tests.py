@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils.translation import gettext
+from persiantools import digits
 
 from .dates import JalaliDateField, format_jalali_date, format_jalali_datetime
 from .models import Project, ProjectMember, Task
@@ -437,6 +438,71 @@ class TaskDateTests(TestCase):
         self.task.refresh_from_db()
         self.assertEqual(self.task.due_date, date(2026, 12, 15))
 
+    def test_model_reports_invalid_date_values_on_the_relevant_fields(self):
+        for invalid_date in [123, True, [], {}, "2026-02-30", "1405/01/01"]:
+            with self.subTest(invalid_date=invalid_date):
+                task = Task(
+                    project=self.project, title="Invalid model dates",
+                    start_date=invalid_date, due_date=invalid_date,
+                )
+                with self.assertRaises(ValidationError) as error:
+                    task.full_clean()
+                self.assertEqual(error.exception.message_dict, {
+                    "start_date": [gettext("Enter a valid date.")],
+                    "due_date": [gettext("Enter a valid date.")],
+                })
+
+    def test_services_reject_invalid_dates_and_restore_the_task_before_reuse(self):
+        fields = ("title", "status", "assignee_id", "start_date", "due_date")
+        original = Task.objects.filter(pk=self.task.pk).values(*fields).get()
+        for changes, error_field in [
+            ({"start_date": "2026-02-30"}, "start_date"),
+            ({"due_date": "1405/01/01"}, "due_date"),
+            ({"start_date": 123}, "start_date"),
+            ({"due_date": []}, "due_date"),
+            ({"due_date": date(2026, 12, 9)}, "due_date"),
+            ({"start_date": date(2026, 12, 16)}, "due_date"),
+        ]:
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValidationError) as error:
+                    create_project_task(
+                        project=self.project, actor=self.member, title="Invalid dates",
+                        **({"start_date": self.task.start_date, "due_date": self.task.due_date} | changes),
+                    )
+                self.assertIn(error_field, error.exception.message_dict)
+                self.assertEqual(self.project.tasks.count(), 1)
+
+                with self.assertRaises(ValidationError) as error:
+                    update_project_task(
+                        task=self.task, actor=self.member, title="Invalid update",
+                        status=Task.Status.DONE, assignee=None, **changes,
+                    )
+                self.assertIn(error_field, error.exception.message_dict)
+                self.assertEqual({name: getattr(self.task, name) for name in fields}, original)
+                self.assertEqual(Task.objects.filter(pk=self.task.pk).values(*fields).get(), original)
+
+        change_task_status(task=self.task, actor=self.member, new_status=Task.Status.IN_PROGRESS)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, original["title"])
+        self.assertEqual(self.task.assignee_id, original["assignee_id"])
+        self.assertEqual(self.task.start_date, original["start_date"])
+        self.assertEqual(self.task.due_date, original["due_date"])
+
+    def test_standard_model_dates_and_service_empty_dates_are_normalized(self):
+        task = create_project_task(
+            project=self.project, actor=self.member, title="Standard model dates",
+            start_date="2026-03-21", due_date="2026-03-21",
+        )
+        self.assertEqual(task.start_date, date(2026, 3, 21))
+        self.assertEqual(task.due_date, date(2026, 3, 21))
+        update_project_task(
+            task=task, actor=self.member, title=task.title, status=task.status,
+            assignee=None, start_date="", due_date="",
+        )
+        task.refresh_from_db()
+        self.assertIsNone(task.start_date)
+        self.assertIsNone(task.due_date)
+
 
 class JalaliConversionTests(SimpleTestCase):
     def test_known_dates_round_trip_with_persian_and_english_digits(self):
@@ -460,6 +526,28 @@ class JalaliConversionTests(SimpleTestCase):
         self.assertEqual(format_jalali_date(timestamp), "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1")
         self.assertEqual(format_jalali_datetime(timestamp), "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1 \u06f0\u06f0:\u06f3\u06f0")
         self.assertEqual(format_jalali_date(date(2026, 3, 20)), "\u06f1\u06f4\u06f0\u06f4/\u06f1\u06f2/\u06f2\u06f9")
+
+    def test_invalid_calendar_dates_and_formats_are_rejected_in_both_digit_sets(self):
+        field = JalaliDateField(required=False)
+        for invalid_date in [
+            "1404/12/30", "1400/12/30", "1405/07/31", "1405/01/32",
+            "1405/00/01", "1405/13/01", "1405/01/00", "0000/01/01",
+            "9999/01/01", "1405-01-01", "1405/1", "1405/1/1/1",
+            "1405/ 1/1", "not a date",
+        ]:
+            for value in [invalid_date, digits.en_to_fa(invalid_date)]:
+                with self.subTest(value=value):
+                    with self.assertRaises(ValidationError) as error:
+                        field.clean(value)
+                    self.assertEqual(error.exception.code, "invalid")
+                    self.assertEqual(error.exception.messages, [gettext(field.error_messages["invalid"])])
+
+    def test_non_text_inputs_are_validation_errors_instead_of_runtime_errors(self):
+        field = JalaliDateField(required=False)
+        for invalid_date in [123, True, [], {}, b"1405/01/01"]:
+            with self.subTest(invalid_date=invalid_date):
+                with self.assertRaises(ValidationError):
+                    field.clean(invalid_date)
 
 
 class JalaliTaskWorkflowTests(TestCase):
@@ -606,3 +694,71 @@ class JalaliTaskWorkflowTests(TestCase):
         )
         response = self.client.get(reverse("admin:projects_project_changelist"))
         self.assertContains(response, "\u06f1\u06f4\u06f0\u06f5/\u06f0\u06f1/\u06f0\u06f1 \u06f0\u06f0:\u06f3\u06f0")
+
+    def test_invalid_intervals_and_dates_in_create_and_edit_keep_saved_data(self):
+        fields = ("title", "status", "assignee_id", "start_date", "due_date")
+        original = Task.objects.filter(pk=self.task.pk).values(*fields).get()
+        cases = [
+            ({"start_date": "1405/01/03", "due_date": "1405/01/02"}, "due_date"),
+        ]
+        for field_name in ["start_date", "due_date"]:
+            for invalid_date in ["1404/12/30", "1405/07/31", "1405/13/01", "1405/01/00"]:
+                cases.append(({field_name: invalid_date}, field_name))
+
+        for changes, error_field in cases:
+            for convert_digits in [str, digits.en_to_fa]:
+                for action, url in [
+                    ("create", reverse("projects:create_task", args=[self.project.pk])),
+                    ("edit", reverse("projects:edit_task", args=[self.project.pk, self.task.pk])),
+                ]:
+                    with self.subTest(changes=changes, digits=convert_digits, action=action):
+                        dates = {"start_date": "1405/01/01", "due_date": "1405/01/02"} | changes
+                        response = self.client.post(url, {
+                            "title": "Rejected change", "status": Task.Status.DONE, "assignee": "",
+                            **{name: convert_digits(value) for name, value in dates.items()},
+                        })
+                        self.assertEqual(response.status_code, 200)
+                        form = response.context["task_form" if action == "create" else "form"]
+                        self.assertEqual(set(form.errors), {error_field})
+                        message = (
+                            gettext("Due date cannot be before the start date.")
+                            if len(changes) == 2
+                            else gettext(JalaliDateField.default_error_messages["invalid"])
+                        )
+                        self.assertEqual(form.errors[error_field], [message])
+                        self.assertContains(response, message)
+                        self.assertContains(response, f'id="id_{error_field}_error"')
+                        self.assertContains(response, 'aria-invalid="true"')
+                        self.assertEqual(self.project.tasks.count(), 1)
+                        self.assertEqual(Task.objects.filter(pk=self.task.pk).values(*fields).get(), original)
+
+    def test_leap_day_single_day_and_incomplete_ranges_can_be_created_and_edited(self):
+        for start_date, due_date, expected_start, expected_due in [
+            ("1399/12/30", "1399/12/30", date(2021, 3, 20), date(2021, 3, 20)),
+            ("1403/12/30", "1404/01/01", date(2025, 3, 20), date(2025, 3, 21)),
+            ("1404/12/29", "", date(2026, 3, 20), None),
+            ("", "1405/01/01", None, date(2026, 3, 21)),
+            ("   ", "", None, None),
+        ]:
+            for convert_digits in [str, digits.en_to_fa]:
+                with self.subTest(start_date=start_date, due_date=due_date, digits=convert_digits):
+                    payload = {
+                        "title": "Valid interval", "status": Task.Status.IN_PROGRESS,
+                        "assignee": self.member.pk, "start_date": convert_digits(start_date),
+                        "due_date": convert_digits(due_date),
+                    }
+                    response = self.client.post(
+                        reverse("projects:create_task", args=[self.project.pk]), payload,
+                    )
+                    self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                    created = self.project.tasks.latest("pk")
+                    self.assertEqual(created.start_date, expected_start)
+                    self.assertEqual(created.due_date, expected_due)
+
+                    response = self.client.post(
+                        reverse("projects:edit_task", args=[self.project.pk, self.task.pk]), payload,
+                    )
+                    self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+                    self.task.refresh_from_db()
+                    self.assertEqual(self.task.start_date, expected_start)
+                    self.assertEqual(self.task.due_date, expected_due)
