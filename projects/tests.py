@@ -1,10 +1,12 @@
-from datetime import date, datetime, timezone as datetime_timezone
+from datetime import date, datetime, timedelta, timezone as datetime_timezone
+from unittest.mock import patch
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext
 from persiantools import digits
 
@@ -762,3 +764,109 @@ class JalaliTaskWorkflowTests(TestCase):
                     self.task.refresh_from_db()
                     self.assertEqual(self.task.start_date, expected_start)
                     self.assertEqual(self.task.due_date, expected_due)
+
+
+class TaskOverdueTests(SimpleTestCase):
+    def test_overdue_uses_the_tehran_day_and_ignores_completed_or_undated_tasks(self):
+        today = date(2026, 3, 21)
+        with timezone.override("Asia/Tehran"):
+            with patch("django.utils.timezone.now") as clock:
+                clock.return_value = datetime(2026, 3, 20, 20, 29, tzinfo=datetime_timezone.utc)
+                task = Task(title="Midnight deadline", due_date=today - timedelta(days=1))
+                self.assertFalse(task.is_overdue())
+
+                clock.return_value = datetime(2026, 3, 20, 20, 30, tzinfo=datetime_timezone.utc)
+                self.assertTrue(task.is_overdue())
+                for due_date, status, expected in [
+                    (today - timedelta(days=1), Task.Status.TODO, True),
+                    (today - timedelta(days=1), Task.Status.IN_PROGRESS, True),
+                    (today - timedelta(days=1), Task.Status.DONE, False),
+                    (today, Task.Status.TODO, False),
+                    (today + timedelta(days=1), Task.Status.IN_PROGRESS, False),
+                    (None, Task.Status.TODO, False),
+                ]:
+                    with self.subTest(due_date=due_date, status=status):
+                        task = Task(title="Deadline", due_date=due_date, status=status)
+                        self.assertEqual(task.is_overdue(), expected)
+
+
+class OverdueTaskWorkflowTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="overdue-owner")
+        cls.member = User.objects.create_user(username="overdue-member")
+        cls.outsider = User.objects.create_user(username="overdue-outsider")
+        cls.project = Project.objects.create(title="Deadline project", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.overdue_task = Task.objects.create(
+            project=cls.project, title="Late task", assignee=cls.member,
+            due_date=date(2026, 3, 20),
+        )
+        Task.objects.create(
+            project=cls.project, title="Due today", assignee=cls.member,
+            due_date=date(2026, 3, 21),
+        )
+        Task.objects.create(
+            project=cls.project, title="Due tomorrow", assignee=cls.member,
+            due_date=date(2026, 3, 22),
+        )
+        Task.objects.create(project=cls.project, title="No deadline", assignee=cls.member)
+        Task.objects.create(
+            project=cls.project, title="Already done", assignee=cls.member,
+            due_date=date(2026, 3, 20), status=Task.Status.DONE,
+        )
+        private_project = Project.objects.create(title="Private deadlines", owner=cls.outsider)
+        Task.objects.create(
+            project=private_project, title="Private late task", assignee=cls.member,
+            due_date=date(2026, 3, 20),
+        )
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    @patch("django.utils.timezone.now")
+    def test_board_and_dashboard_update_the_warning_after_status_changes(self, clock):
+        clock.return_value = datetime(2026, 3, 20, 21, 0, tzinfo=datetime_timezone.utc)
+        board_url = reverse("projects:detail", args=[self.project.pk])
+        dashboard_url = reverse("dashboard:index")
+        warning = f'<p class="task-overdue">{gettext("Overdue")}</p>'
+        self.assertNotEqual(gettext("Overdue"), "Overdue")
+        for status, expected_warnings in [
+            (Task.Status.TODO, 1), (Task.Status.IN_PROGRESS, 1),
+            (Task.Status.DONE, 0), (Task.Status.TODO, 1),
+        ]:
+            with self.subTest(status=status):
+                response = self.client.post(
+                    reverse("projects:update_task_status", args=[self.project.pk, self.overdue_task.pk]),
+                    {"status": status},
+                )
+                self.assertRedirects(response, board_url)
+                for url in [board_url, dashboard_url]:
+                    with self.subTest(url=url):
+                        response = self.client.get(url)
+                        if expected_warnings:
+                            self.assertContains(response, warning, count=expected_warnings, html=True)
+                        else:
+                            self.assertNotContains(response, 'class="task-overdue"')
+                        self.assertNotContains(response, "Private late task")
+                        self.assertNotContains(response, "2026-03")
+                if status == Task.Status.DONE:
+                    self.assertNotContains(response, self.overdue_task.title)
+        self.overdue_task.refresh_from_db()
+        self.assertEqual(self.overdue_task.due_date, date(2026, 3, 20))
+
+    @patch("django.utils.timezone.now")
+    def test_removed_members_cannot_see_overdue_project_data(self, clock):
+        clock.return_value = datetime(2026, 3, 20, 21, 0, tzinfo=datetime_timezone.utc)
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            reverse("projects:remove_member", args=[self.project.pk, self.membership.pk]),
+        )
+        self.assertRedirects(response, reverse("projects:detail", args=[self.project.pk]))
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("projects:detail", args=[self.project.pk]))
+        self.assertEqual(response.status_code, 404)
+        response = self.client.get(reverse("dashboard:index"))
+        self.assertNotContains(response, self.overdue_task.title)
+        self.assertNotContains(response, "Private late task")
+        self.assertNotContains(response, 'class="task-overdue"')

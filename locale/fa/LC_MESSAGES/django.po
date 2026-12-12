@@ -40,6 +40,9 @@ msgstr "ثبت نشده"
 msgid "No dates set."
 msgstr "تاریخی ثبت نشده است."
 
+msgid "Overdue"
+msgstr "مهلت انجام گذشته است."
+
 msgid "Unassigned"
 msgstr "بدون مسئول"
 

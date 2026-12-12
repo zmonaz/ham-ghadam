@@ -159,6 +159,7 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .kanban-task { min-width: 0; padding: 13px; background: white; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
 .kanban-task h4 { margin: 0 0 10px; font-size: 14px; line-height: 1.8; }
 .task-assignee { margin-block-end: 5px; color: #59657b; font-size: 12px; }
+.task-overdue { flex-basis: 100%; margin: 8px 0; padding: 6px 10px; color: #9f2834; background: #fdecef; border-inline-start: 3px solid currentColor; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .task-dates { flex-basis: 100%; display: grid; gap: 4px; margin: 8px 0; color: #59657b; font-size: 12px; }
 .task-dates > div { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .task-dates dt::after { content: ":"; }
