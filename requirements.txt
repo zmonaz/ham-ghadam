@@ -1,2 +1,4 @@
 Django==6.1.4
 persiantools==6.3.0
+# For Gantt PDFs, run `python -m playwright install --only-shell chromium` as the Django user.
+playwright==1.66.0

@@ -46,12 +46,16 @@ def _print_rows(tasks, days):
         }
 
 
+def gantt_documents(time_range):
+    starts = range(0, time_range["day_count"], PRINT_DAYS)
+    return Paginator(starts, PERIODS_PER_DOCUMENT)
+
+
 def gantt_print_context(data, part_number=1):
     """Lay out a visible schedule in equal-width strips, one column per day."""
     time_range = data["time_range"]
     columns = min(PRINT_DAYS, time_range["day_count"])
-    starts = range(0, time_range["day_count"], PRINT_DAYS)
-    part = Paginator(starts, PERIODS_PER_DOCUMENT).get_page(part_number)
+    part = gantt_documents(time_range).get_page(part_number)
     periods = []
     for start in part:
         days = range(start, min(start + PRINT_DAYS, time_range["day_count"]))

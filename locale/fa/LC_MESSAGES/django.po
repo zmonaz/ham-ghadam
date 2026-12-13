@@ -230,6 +230,18 @@ msgstr "تاریخ‌های روی محور شمسی‌اند. برای خوان
 msgid "Print layout"
 msgstr "نسخهٔ چاپی"
 
+msgid "Download PDF"
+msgstr "دانلود PDF"
+
+msgid "Download this document as PDF"
+msgstr "دانلود PDF این سند"
+
+msgid "Open Print layout to download each document as a separate PDF."
+msgstr "برای دانلود PDF هر سند به‌صورت جداگانه، «نسخهٔ چاپی» را باز کنید."
+
+msgid "Download the Gantt schedule as a PDF from the chart or its print layout. For very long schedules, use Previous document and Next document in the print layout and download each document separately."
+msgstr "از صفحهٔ گانت یا نسخهٔ چاپی آن، فایل PDF زمان‌بندی را دانلود کنید. برای بازه‌های بسیار طولانی، در نسخهٔ چاپی با «سند قبلی» و «سند بعدی» بین سندها جابه‌جا شوید و هر سند را جداگانه دانلود کنید."
+
 msgid "Back to Gantt schedule"
 msgstr "بازگشت به زمان‌بندی گانت"
 

@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
 from unittest.mock import patch
 
@@ -1975,3 +1976,67 @@ class GanttPrintTests(GanttTestCase):
                 self.assertNotContains(response, task.title, status_code=404)
         missing = reverse("projects:gantt_print", args=[self.project.pk + 1])
         self.assertEqual(self.client.get(missing).status_code, 404)
+
+
+class GanttPDFTests(GanttTestCase):
+    def setUp(self):
+        super().setUp()
+        self.pdf_url = reverse("projects:gantt_pdf", args=[self.project.pk])
+
+    def test_chart_and_print_layout_link_to_a_real_multipage_pdf(self):
+        self.project.title = 'Launch / "Demo" & ' + gettext("Project tasks")
+        self.project.save(update_fields=["title"])
+        start = date(2026, 3, 19)
+        self.project.tasks.create(
+            title=gettext("Task title") + " / API v2", start_date=start, due_date=date(2026, 6, 22),
+        )
+        Task.objects.bulk_create([
+            Task(project=self.project, title=f"Check {i}", start_date=start, due_date=start)
+            for i in range(18)
+        ])
+        for url in [self.url, self.print_url]:
+            page = self.client.get(url)
+            self.assertContains(page, f'href="{self.pdf_url}"')
+            self.assertContains(page, gettext("Download PDF"))
+        self.assertNotEqual(gettext("Download PDF"), "Download PDF")
+
+        response = self.client.get(self.pdf_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Content-Disposition"], f'attachment; filename="gantt-{self.project.pk}.pdf"')
+        self.assertIn("no-store", response["Cache-Control"])
+        pdf = response.content
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertTrue(pdf.rstrip().endswith(b"%%EOF"))
+        # Chromium leaves page dictionaries and font descriptors outside compressed streams.
+        self.assertGreater(len(re.findall(rb"/Type\s*/Page\b", pdf)), 1)
+        # Chromium embeds variable font glyphs as Type 3 drawing programs.
+        families = re.findall(rb"/FontFamily\s*\(([^)]+)\)", pdf)
+        self.assertEqual(set(families), {b"DAMOON VF"})
+        self.assertIn(b"/FontWeight 400", pdf)
+        self.assertIn(b"/FontWeight 700", pdf)
+        self.assertIn(b"/CharProcs", pdf)
+        self.assertIn(b"/ToUnicode", pdf)
+
+    @patch("projects.gantt.PERIODS_PER_DOCUMENT", 1)
+    def test_long_schedule_download_uses_the_selected_print_document(self):
+        self.project.tasks.create(title="Long task", start_date=date(2026, 3, 7), due_date=date(2026, 3, 21))
+        self.assertNotContains(self.client.get(self.url), f'href="{self.pdf_url}"')
+        page = self.client.get(self.print_url, {"part": 2})
+        self.assertContains(page, f'href="{self.pdf_url}?part=2"')
+        self.assertContains(page, gettext("Download this document as PDF"))
+        response = self.client.get(self.pdf_url, {"part": 2})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Disposition"], f'attachment; filename="gantt-{self.project.pk}-part-2.pdf"')
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertEqual(response.context["periods"], page.context["periods"])
+        self.assertEqual(response.context["part"].number, 2)
+
+    @patch("projects.views.render_gantt_pdf")
+    def test_only_safe_requests_for_visible_projects_reach_the_renderer(self, renderer):
+        self.assertEqual(self.client.post(self.pdf_url).status_code, 405)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(self.pdf_url).status_code, 404)
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.pdf_url), f'{reverse("accounts:login")}?next={self.pdf_url}')
+        renderer.assert_not_called()

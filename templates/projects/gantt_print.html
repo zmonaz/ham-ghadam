@@ -10,6 +10,9 @@
 <body>
   <nav>
     <a href="{% url 'projects:gantt' project.pk %}">{% translate "Back to Gantt schedule" %}</a>
+    <a href="{% url 'projects:gantt_pdf' project.pk %}{% if part.has_other_pages %}?part={{ part.number|unlocalize }}{% endif %}">
+      {% if part.has_other_pages %}{% translate "Download this document as PDF" %}{% else %}{% translate "Download PDF" %}{% endif %}
+    </a>
     {% translate "Use the browser's Print command to print this page in landscape orientation." %}
     {% if part.has_other_pages %}
       {% if part.has_previous %}<a href="?part={{ part.previous_page_number|unlocalize }}">{% translate "Previous document" %}</a>{% endif %}

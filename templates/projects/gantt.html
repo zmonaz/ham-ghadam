@@ -7,6 +7,11 @@
   <bdi class="eyebrow">{{ project.title }}</bdi>
   <h1>{% translate "Gantt schedule" %}</h1>
   <a class="button button-outline gantt-data-link" href="{% url 'projects:gantt_print' project.pk %}">{% translate "Print layout" %}</a>
+  {% if single_document %}
+    <a class="button button-primary gantt-data-link" href="{% url 'projects:gantt_pdf' project.pk %}">{% translate "Download PDF" %}</a>
+  {% else %}
+    <p>{% translate "Open Print layout to download each document as a separate PDF." %}</p>
+  {% endif %}
   {% if scheduled_tasks %}
     {% partialdef schedule_range inline %}
     <p class="gantt-range">

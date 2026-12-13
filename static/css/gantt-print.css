@@ -1,8 +1,25 @@
-@page { size: A4 landscape; margin: 10mm; }
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+  @bottom-center {
+    content: counter(page, persian) " / " counter(pages, persian);
+    direction: ltr;
+    font: 9pt "Damoon", sans-serif;
+  }
+}
+
+@font-face {
+  font-family: "Damoon";
+  src: url("../fonts/damoon-farsi-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 50 1000;
+  font-display: swap;
+}
 
 body {
   margin: 0;
-  font-family: Tahoma, "Segoe UI", sans-serif;
+  font-family: "Damoon", Tahoma, "Segoe UI", sans-serif;
+  font-size-adjust: from-font;
   line-height: 1.6;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -32,12 +49,13 @@ tbody th strong { font-size: 1.1em; }
 .task-dates div, .legend > span { display: inline-block; }
 .task-dates div:first-child, .legend strong, .legend > span { margin-inline-end: 1em; }
 .task-dates dt, .task-dates dd { display: inline; margin: 0; }
+.task-dates dd { margin-inline-start: .3em; }
 .task-dates dt::after { content: ":"; }
 
 /* Borders stay visible when the print dialog omits background graphics. */
 .track { padding: 0; }
 .bar { display: block; border-top: 4pt dashed currentColor; }
-[data-status="IN_PROGRESS"] .bar { border-top-style: double; }
+[data-status="IN_PROGRESS"] .bar { border-top: 5pt double currentColor; }
 [data-status="DONE"] .bar { border-top-style: solid; }
 .legend .bar { display: inline-block; width: 3em; vertical-align: middle; }
 .message.error { color: #912130; font-weight: bold; }
@@ -62,6 +80,7 @@ tbody th strong { font-size: 1.1em; }
   nav { display: none; }
   table { font-size: 9pt; }
   thead { display: table-header-group; }
+  .period + .period { page-break-inside: avoid; break-inside: avoid; }
   header, caption, thead, h2, .message { page-break-after: avoid; break-after: avoid; }
   header, thead, tr, .gantt-task-row { page-break-inside: avoid; break-inside: avoid; }
 }

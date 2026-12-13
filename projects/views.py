@@ -1,14 +1,17 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import content_disposition_header
 from django.utils.translation import gettext as _
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
-from .gantt import gantt_print_context, gantt_ticks
+from .gantt import gantt_documents, gantt_print_context, gantt_ticks
+from .gantt_pdf import render_gantt_pdf
 from .models import Project, ProjectMember, Task
 from .services import (
     add_project_member,
@@ -104,15 +107,32 @@ def _get_gantt_data(user, pk):
 def gantt(request, pk):
     context = _get_gantt_data(request.user, pk)
     context["gantt_ticks"] = gantt_ticks(context["time_range"])
+    context["single_document"] = gantt_documents(context["time_range"]).num_pages == 1
     return render(request, "projects/gantt.html", context)
+
+
+def _gantt_print_context(request, pk):
+    data = _get_gantt_data(request.user, pk)
+    return gantt_print_context(data, request.GET.get("part", 1))
 
 
 @login_required
 @require_safe
 def gantt_print(request, pk):
-    data = _get_gantt_data(request.user, pk)
-    context = gantt_print_context(data, request.GET.get("part", 1))
-    return render(request, "projects/gantt_print.html", context)
+    return render(request, "projects/gantt_print.html", _gantt_print_context(request, pk))
+
+
+@login_required
+@require_safe
+@never_cache
+def gantt_pdf(request, pk):
+    context = _gantt_print_context(request, pk)
+    part = context["part"]
+    suffix = f"-part-{part.number}" if part.has_other_pages() else ""
+    filename = f"gantt-{context['project'].pk}{suffix}.pdf"
+    response = HttpResponse(render_gantt_pdf(context), content_type="application/pdf")
+    response["Content-Disposition"] = content_disposition_header(True, filename)
+    return response
 
 
 def _task_context(project, task, comment_form=None):

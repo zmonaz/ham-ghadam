@@ -9,6 +9,7 @@ urlpatterns = [
     path("<int:pk>/", views.project_detail, name="detail"),
     path("<int:pk>/gantt/", views.gantt, name="gantt"),
     path("<int:pk>/gantt/print/", views.gantt_print, name="gantt_print"),
+    path("<int:pk>/gantt/pdf/", views.gantt_pdf, name="gantt_pdf"),
     path("<int:pk>/tasks/", views.create_task, name="create_task"),
     path("<int:pk>/tasks/<int:task_pk>/", views.task_detail, name="task_detail"),
     path("<int:pk>/tasks/<int:task_pk>/comments/", views.add_comment, name="add_comment"),
