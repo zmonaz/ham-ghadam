@@ -179,6 +179,12 @@ msgstr "زمان‌بندی گانت"
 msgid "View Gantt schedule"
 msgstr "مشاهدهٔ زمان‌بندی گانت"
 
+msgid "Gantt chart"
+msgstr "نمودار گانت"
+
+msgid "Days are numbered from right to left, starting at 1. Scroll horizontally for longer schedules."
+msgstr "شمارهٔ روزهای بازه از ۱ شروع می‌شود و از راست به چپ پیش می‌رود. برای دیدن بازه‌های طولانی، نمودار را افقی پیمایش کنید."
+
 msgid "Scheduled tasks"
 msgstr "کارهای زمان‌بندی‌شده"
 
@@ -200,8 +206,8 @@ msgstr "کاری با بازهٔ کامل برای نمایش وجود ندار�
 msgid "This project has no tasks yet."
 msgstr "هنوز کاری برای این پروژه ثبت نشده است."
 
-msgid "Open the Gantt schedule from the project board. Tasks are sorted by start date, then due date. Tasks missing either date are listed separately."
-msgstr "زمان‌بندی گانت را از تابلوی پروژه باز کنید. کارها به‌ترتیب تاریخ شروع و سپس مهلت پایان نمایش داده می‌شوند. اگر یک یا هر دو تاریخ ثبت نشده باشد، عنوان کار در بخش «فاقد بازهٔ کامل» می‌آید."
+msgid "Open the Gantt schedule from the project board. Tasks are sorted by start date, then due date. Each bar includes both dates. Tasks missing either date are listed separately."
+msgstr "زمان‌بندی گانت را از تابلوی پروژه باز کنید. کارها به‌ترتیب تاریخ شروع و سپس مهلت پایان نمایش داده می‌شوند. هر میله روز شروع و روز پایان را هم در بر می‌گیرد. اگر یک یا هر دو تاریخ ثبت نشده باشد، عنوان کار در بخش «فاقد بازهٔ کامل» می‌آید."
 
 msgid "Project members can post and read comments on task details, with the author's username and Jalali time."
 msgstr "اعضای پروژه می‌توانند در صفحهٔ جزئیات کار نظر ثبت کنند و نظرات را با نام کاربری نویسنده و زمان شمسی ببینند."

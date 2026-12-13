@@ -1502,6 +1502,7 @@ class GanttDataTests(TestCase):
         self.assertContains(response, f'href="{self.board_url}"')
         self.assertContains(response, gettext("This project has no tasks yet."))
         self.assertNotContains(response, gettext("Schedule range"))
+        self.assertNotContains(response, 'class="gantt-chart"')
         self.assertEqual(response.context["scheduled_tasks"], [])
         self.assertEqual(response.context["tasks_without_complete_range"], [])
         self.assertEqual(response.context["time_range"], {
@@ -1523,6 +1524,9 @@ class GanttDataTests(TestCase):
         self.assertEqual(row["id"], one_day.pk)
         self.assertEqual((row["start_offset_days"], row["end_offset_days"], row["duration_days"]), (0, 0, 1))
         self.assertContains(response, 'data-duration-days="1"', count=1)
+        self.assertContains(response, 'style="--days: 1"')
+        self.assertContains(response, 'class="gantt-bar"', count=1)
+        self.assertContains(response, 'style="--offset: 0; --duration: 1"')
         self.assertContains(response, digits.en_to_fa("1405/01/01"))
         self.assertNotContains(response, "2026-03-21")
 
@@ -1572,6 +1576,7 @@ class GanttDataTests(TestCase):
         self.assertIn("due_date", invalid.context["form"].errors)
         response = self.client.get(self.url)
         self.assertContains(response, gettext("No tasks have a complete date range to display."))
+        self.assertNotContains(response, 'class="gantt-chart"')
         self.assertContains(response, "&lt;b&gt;Report&lt;/b&gt;")
         self.assertNotContains(response, task.title)
         self.assertNotContains(response, gettext("Schedule range"))
@@ -1645,3 +1650,65 @@ class GanttDataTests(TestCase):
         self.assertEqual(self.client.head(self.url).status_code, 200)
         self.assertEqual(self.client.post(self.url, {"title": "Unexpected task"}).status_code, 405)
         self.assertFalse(self.project.tasks.exists())
+
+    def test_overlapping_bars_follow_the_same_day_scale_across_nowruz(self):
+        last = self.project.tasks.create(
+            title="Release", start_date=date(2026, 3, 23), due_date=date(2026, 3, 23),
+        )
+        overlap = self.project.tasks.create(
+            title="Review", start_date=date(2026, 3, 20), due_date=date(2026, 3, 22),
+        )
+        first = self.project.tasks.create(
+            title="Build", start_date=date(2026, 3, 19), due_date=date(2026, 3, 21),
+        )
+        response = self.client.get(self.url)
+        self.assertContains(response, 'style="--days: 5"')
+        self.assertContains(response, digits.en_to_fa("1404/12/29"))
+        self.assertContains(response, digits.en_to_fa("1405/01/01"))
+        self.assertNotContains(response, "2026-03-")
+        self.assertContains(response, 'class="gantt-bar"', count=3)
+        html = response.content.decode()
+        ruler, *rows = html.split('<li class="gantt-row"')
+        self.assertEqual(len(rows), 3)
+        for day in range(1, 6):
+            mark = f'<span style="--offset: {day - 1}">{digits.en_to_fa(str(day))}</span>'
+            self.assertIn(mark, ruler)
+            ruler = ruler.partition(mark)[2]
+        for row, (task, offset, duration) in zip(rows, [(first, 0, 3), (overlap, 1, 3), (last, 4, 1)]):
+            with self.subTest(task=task):
+                self.assertIn(f'data-task-id="{task.pk}"', row)
+                self.assertIn(task.title, row)
+                self.assertIn(f'style="--offset: {offset}; --duration: {duration}"', row)
+
+    def test_multi_month_chart_keeps_full_titles_and_days_between_tasks(self):
+        title = "A" * 200
+        self.project.tasks.create(title=title, start_date=date(2026, 3, 19), due_date=date(2026, 6, 22))
+        self.project.tasks.create(
+            title="Month boundary", start_date=date(2026, 4, 20), due_date=date(2026, 4, 21),
+        )
+        self.project.tasks.create(title="Last day", start_date=date(2026, 6, 22), due_date=date(2026, 6, 22))
+
+        response = self.client.get(self.url)
+        self.assertContains(response, title)
+        self.assertContains(response, 'style="--days: 96"')
+        self.assertContains(response, 'style="--offset: 0; --duration: 96"')
+        self.assertContains(response, 'style="--offset: 32; --duration: 2"')
+        self.assertContains(response, 'style="--offset: 95; --duration: 1"')
+        self.assertContains(response, digits.en_to_fa("1405/01/31"))
+        self.assertContains(response, digits.en_to_fa("1405/02/01"))
+        self.assertContains(response, digits.en_to_fa("1405/04/01"))
+        self.assertContains(response, 'role="region" tabindex="0" aria-labelledby="gantt-heading"')
+        self.assertContains(response, f'<h2 id="gantt-heading">{gettext("Gantt chart")}</h2>', html=True)
+
+    def test_sparse_ruler_preserves_the_exact_last_day_of_a_long_schedule(self):
+        first = date(2024, 1, 1)
+        last = date(2025, 12, 30)
+        self.project.tasks.create(title="Start", start_date=first, due_date=first)
+        self.project.tasks.create(title="Finish", start_date=last, due_date=last)
+
+        response = self.client.get(self.url)
+        self.assertContains(response, 'style="--days: 730"')
+        self.assertContains(response, 'style="--offset: 729; --duration: 1"')
+        self.assertContains(response, f'<span style="--offset: 729">{digits.en_to_fa("730")}</span>')
+        self.assertContains(response, 'class="gantt-bar"', count=2)
+        self.assertLessEqual(len(response.context["gantt_ticks"]), 366)

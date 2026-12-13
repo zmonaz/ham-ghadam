@@ -15,18 +15,36 @@
     </p>
     <p>{% translate "Calendar days including the start and end dates" %}: {{ day_count_display }}</p>
     <section class="gantt-section">
-      <h2>{% translate "Scheduled tasks" %}</h2>
-      <ol class="gantt-task-list" role="list">
-        {% for task in scheduled_tasks %}
-          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}"
-              data-start-offset-days="{{ task.start_offset_days|unlocalize }}"
-              data-end-offset-days="{{ task.end_offset_days|unlocalize }}"
-              data-duration-days="{{ task.duration_days|unlocalize }}">
-            <h3><bdi>{{ task.title }}</bdi></h3>
-            {% include "projects/_task_dates.html" with task=task only %}
-          </li>
-        {% endfor %}
-      </ol>
+      <h2 id="gantt-heading">{% translate "Gantt chart" %}</h2>
+      <p id="gantt-help">{% translate "Days are numbered from right to left, starting at 1. Scroll horizontally for longer schedules." %}</p>
+      <div class="gantt-scroll" role="region" tabindex="0" aria-labelledby="gantt-heading" aria-describedby="gantt-help">
+        <div class="gantt-chart" style="--days: {{ time_range.day_count|unlocalize }}">
+          <div class="gantt-axis" aria-hidden="true">
+            <div class="gantt-caption">{% translate "Scheduled tasks" %}</div>
+            <div class="gantt-ruler">
+              {% for tick in gantt_ticks %}
+                <span style="--offset: {{ tick.offset|unlocalize }}">{{ tick.number }}</span>
+              {% endfor %}
+            </div>
+          </div>
+          <ol class="gantt-rows" role="list">
+            {% for task in scheduled_tasks %}
+              <li class="gantt-row" data-task-id="{{ task.id|unlocalize }}"
+                  data-start-offset-days="{{ task.start_offset_days|unlocalize }}"
+                  data-end-offset-days="{{ task.end_offset_days|unlocalize }}"
+                  data-duration-days="{{ task.duration_days|unlocalize }}">
+                <div class="gantt-caption">
+                  <h3><bdi>{{ task.title }}</bdi></h3>
+                  {% include "projects/_task_dates.html" with task=task only %}
+                </div>
+                <div class="gantt-track" aria-hidden="true">
+                  <span class="gantt-bar" style="--offset: {{ task.start_offset_days|unlocalize }}; --duration: {{ task.duration_days|unlocalize }}"></span>
+                </div>
+              </li>
+            {% endfor %}
+          </ol>
+        </div>
+      </div>
     </section>
   {% elif tasks_without_complete_range %}
     <p>{% translate "No tasks have a complete date range to display." %}</p>
