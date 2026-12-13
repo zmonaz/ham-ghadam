@@ -233,6 +233,12 @@ msgstr "نسخهٔ چاپی"
 msgid "Download PDF"
 msgstr "دانلود PDF"
 
+msgid "Could not create the Gantt PDF"
+msgstr "ساخت فایل PDF گانت ممکن نشد"
+
+msgid "Try downloading the file again later. You can still open the print layout for this document."
+msgstr "کمی بعد دوباره برای دانلود تلاش کنید. در این فاصله می‌توانید نسخهٔ چاپی همین سند را باز کنید."
+
 msgid "Download this document as PDF"
 msgstr "دانلود PDF این سند"
 

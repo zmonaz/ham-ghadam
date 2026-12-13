@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n l10n %}
+{% block title %}{% translate "Could not create the Gantt PDF" %}{% endblock %}
+{% block content %}
+<section class="content-card narrow">
+  <h1>{% translate "Could not create the Gantt PDF" %}</h1>
+  <p class="message error">{% translate "Try downloading the file again later. You can still open the print layout for this document." %}</p>
+  <a class="button button-primary gantt-data-link" href="{% url 'projects:gantt_print' project_pk %}{% if part.has_other_pages %}?part={{ part.number|unlocalize }}{% endif %}">{% translate "Print layout" %}</a>
+  <a class="button button-outline gantt-data-link" href="{% url 'projects:gantt' project_pk %}">{% translate "Back to Gantt schedule" %}</a>
+</section>
+{% endblock %}

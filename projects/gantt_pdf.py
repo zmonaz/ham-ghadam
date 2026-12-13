@@ -16,8 +16,9 @@ def render_gantt_pdf(context):
     """Print the Django layout in an isolated, offline Chromium context."""
     html = render_to_string("projects/gantt_print.html", context)
     static_url = urljoin(_ORIGIN, settings.STATIC_URL)
+    # Report missing files before starting Chromium, outside the asynchronous route callback.
     assets = {
-        urljoin(static_url, name): settings.BASE_DIR / "static" / name
+        urljoin(static_url, name): (settings.BASE_DIR / "static" / name).read_bytes()
         for name in _ASSETS
     }
 
@@ -27,7 +28,8 @@ def render_gantt_pdf(context):
         if url == _ORIGIN:
             route.fulfill(content_type="text/html; charset=utf-8", body=html)
         elif url in assets:
-            route.fulfill(path=assets[url])
+            content_type = "text/css" if url.endswith(".css") else "font/woff2"
+            route.fulfill(content_type=content_type, body=assets[url])
         else:
             route.abort()
 

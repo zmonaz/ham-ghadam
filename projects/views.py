@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -25,6 +27,9 @@ from .services import (
     update_project_task,
     visible_projects,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _get_project(user, pk):
@@ -118,6 +123,7 @@ def _gantt_print_context(request, pk):
 
 @login_required
 @require_safe
+@never_cache
 def gantt_print(request, pk):
     return render(request, "projects/gantt_print.html", _gantt_print_context(request, pk))
 
@@ -128,9 +134,27 @@ def gantt_print(request, pk):
 def gantt_pdf(request, pk):
     context = _gantt_print_context(request, pk)
     part = context["part"]
+    try:
+        pdf = render_gantt_pdf(context)
+        if not pdf.startswith(b"%PDF-") or not pdf.rstrip().endswith(b"%%EOF"):
+            raise ValueError("Incomplete Gantt PDF")
+    except Exception:
+        # Renderer diagnostics can include local paths and process details.
+        logger.exception("Gantt PDF generation failed for project %s", pk)
+        return render(
+            request,
+            "projects/gantt_pdf_error.html",
+            {"project_pk": pk, "part": part},
+            status=503,
+        )
+
+    # Membership can change while Chromium is printing a long schedule.
+    if not visible_projects(request.user).filter(pk=pk).exists():
+        raise Http404
+
     suffix = f"-part-{part.number}" if part.has_other_pages() else ""
     filename = f"gantt-{context['project'].pk}{suffix}.pdf"
-    response = HttpResponse(render_gantt_pdf(context), content_type="application/pdf")
+    response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = content_disposition_header(True, filename)
     return response
 

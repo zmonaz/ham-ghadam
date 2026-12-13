@@ -1,7 +1,10 @@
 import re
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pypdfium2 as pdfium
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
@@ -1955,6 +1958,7 @@ class GanttPrintTests(GanttTestCase):
                 self.client.force_login(actor)
                 response = self.client.get(self.print_url, {"project_id": shared.pk})
                 self.assertContains(response, local.title)
+                self.assertIn("no-store", response["Cache-Control"])
                 self.assertNotContains(response, "Unrelated")
                 self.assertNotContains(response, "elsewhere")
                 self.assertNotContains(response, actor.username)
@@ -1983,6 +1987,13 @@ class GanttPDFTests(GanttTestCase):
         super().setUp()
         self.pdf_url = reverse("projects:gantt_pdf", args=[self.project.pk])
 
+    def read_pdf(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        with pdfium.PdfDocument(response.content) as document:
+            self.assertIn(self.project.title, document.get_metadata_value("Title"))
+            return [page.get_textpage().get_text_bounded() for page in document]
+
     def test_chart_and_print_layout_link_to_a_real_multipage_pdf(self):
         self.project.title = 'Launch / "Demo" & ' + gettext("Project tasks")
         self.project.save(update_fields=["title"])
@@ -2001,15 +2012,15 @@ class GanttPDFTests(GanttTestCase):
         self.assertNotEqual(gettext("Download PDF"), "Download PDF")
 
         response = self.client.get(self.pdf_url)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], "application/pdf")
+        pages = self.read_pdf(response)
+        self.assertGreater(len(pages), 1)
+        self.assertIn(digits.en_to_fa("1404/12/28"), pages[0])
+        self.assertIn(digits.en_to_fa("1405/04/01"), pages[-1])
         self.assertEqual(response["Content-Disposition"], f'attachment; filename="gantt-{self.project.pk}.pdf"')
         self.assertIn("no-store", response["Cache-Control"])
         pdf = response.content
         self.assertTrue(pdf.startswith(b"%PDF-"))
         self.assertTrue(pdf.rstrip().endswith(b"%%EOF"))
-        # Chromium leaves page dictionaries and font descriptors outside compressed streams.
-        self.assertGreater(len(re.findall(rb"/Type\s*/Page\b", pdf)), 1)
         # Chromium embeds variable font glyphs as Type 3 drawing programs.
         families = re.findall(rb"/FontFamily\s*\(([^)]+)\)", pdf)
         self.assertEqual(set(families), {b"DAMOON VF"})
@@ -2021,22 +2032,122 @@ class GanttPDFTests(GanttTestCase):
     @patch("projects.gantt.PERIODS_PER_DOCUMENT", 1)
     def test_long_schedule_download_uses_the_selected_print_document(self):
         self.project.tasks.create(title="Long task", start_date=date(2026, 3, 7), due_date=date(2026, 3, 21))
+        self.project.tasks.create(title="FirstOnly", start_date=date(2026, 3, 7), due_date=date(2026, 3, 7))
+        self.project.tasks.create(title="SecondOnly", start_date=date(2026, 3, 21), due_date=date(2026, 3, 21))
         self.assertNotContains(self.client.get(self.url), f'href="{self.pdf_url}"')
         page = self.client.get(self.print_url, {"part": 2})
         self.assertContains(page, f'href="{self.pdf_url}?part=2"')
         self.assertContains(page, gettext("Download this document as PDF"))
         response = self.client.get(self.pdf_url, {"part": 2})
-        self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Disposition"], f'attachment; filename="gantt-{self.project.pk}-part-2.pdf"')
-        self.assertTrue(response.content.startswith(b"%PDF-"))
+        text = "\n".join(self.read_pdf(response))
+        self.assertIn("SecondOnly", text)
+        self.assertNotIn("FirstOnly", text)
         self.assertEqual(response.context["periods"], page.context["periods"])
         self.assertEqual(response.context["part"].number, 2)
 
+    def test_empty_pdf_has_a_project_heading_and_no_timeline(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(self.pdf_url)
+        page, = self.read_pdf(response)
+        self.assertIn(self.project.title, page)
+        self.assertNotRegex(page, r"\d{4}/\d{2}/\d{2}")
+        self.assertEqual(response.context["periods"], [])
+        self.assertContains(self.client.get(self.print_url), gettext("This project has no tasks yet."))
+
+    def test_pdf_rows_match_visible_gantt_order_and_jalali_dates(self):
+        last_day = date(2026, 3, 20)
+        new_year = date(2026, 3, 21)
+        self.project.tasks.create(title="RowRelease", start_date=new_year, due_date=new_year)
+        task = self.project.tasks.create(
+            title="RowReview", start_date=last_day, due_date=new_year, status=Task.Status.IN_PROGRESS,
+        )
+        self.project.tasks.create(title="RowBuild", start_date=last_day, due_date=last_day, status=Task.Status.DONE)
+        self.project.tasks.create(title="RowPending", start_date=last_day)
+        self.project.tasks.create(title="RowInvalid", start_date=date.min, due_date=date.min)
+        task.comments.create(author=self.owner, body="CommentOutsideSchedule")
+        shared = Project.objects.create(title="OtherShared", owner=self.member)
+        ProjectMember.objects.create(project=shared, user=self.owner)
+        private = Project.objects.create(title="OtherPrivate", owner=self.outsider)
+        for other in [shared, private]:
+            other.tasks.create(title="OtherScheduled", start_date=last_day, due_date=new_year)
+            other.tasks.create(title="OtherInvalid", start_date=date.max, due_date=date.max)
+            other.tasks.create(title="OtherPending")
+
+        for actor in [self.owner, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                gantt = self.client.get(self.url)
+                response = self.client.get(self.pdf_url, {"project_id": shared.pk})
+                text = "\n".join(self.read_pdf(response))
+                self.assertNotIn("Other", text)
+                self.assertNotIn("CommentOutsideSchedule", text)
+                self.assertNotIn("2026-03", text)
+                # Single-word markers stay stable across bidirectional PDF text extractors.
+                titles = re.findall(r"Row[A-Za-z]+", text)
+                self.assertEqual(titles, re.findall(r"Row[A-Za-z]+", gantt.content.decode()))
+                self.assertEqual(titles, ["RowBuild", "RowReview", "RowRelease", "RowInvalid", "RowPending"])
+                expected_dates = {
+                    row["title"]: [format_jalali_date(row["start_date"]), format_jalali_date(row["due_date"])]
+                    for row in gantt.context["scheduled_tasks"]
+                }
+                details = re.split(r"Row[A-Za-z]+", text)[1:]
+                for title, body in zip(titles, details, strict=True):
+                    dates = re.findall(r"\d{4}/\d{2}/\d{2}", body)
+                    self.assertEqual(dates, expected_dates.get(title, []), title)
+
     @patch("projects.views.render_gantt_pdf")
     def test_only_safe_requests_for_visible_projects_reach_the_renderer(self, renderer):
+        self.project.tasks.create(title="MembersOnly", assignee=self.outsider)
         self.assertEqual(self.client.post(self.pdf_url).status_code, 405)
-        self.client.force_login(self.outsider)
-        self.assertEqual(self.client.get(self.pdf_url).status_code, 404)
+        missing = reverse("projects:gantt_pdf", args=[self.project.pk + 1])
+        self.assertEqual(self.client.get(missing).status_code, 404)
+        self.membership.delete()
+        for actor in [self.member, self.outsider]:
+            self.client.force_login(actor)
+            for method in [self.client.get, self.client.head]:
+                with self.subTest(actor=actor, method=method.__name__):
+                    response = method(self.pdf_url, {"part": 2})
+                    self.assertNotContains(response, self.project.title, status_code=404)
+                    self.assertNotContains(response, "MembersOnly", status_code=404)
+                    self.assertNotIn("Content-Disposition", response)
         self.client.logout()
         self.assertRedirects(self.client.get(self.pdf_url), f'{reverse("accounts:login")}?next={self.pdf_url}')
         renderer.assert_not_called()
+
+    def test_removed_member_does_not_receive_a_download_already_in_progress(self):
+        def revoke_membership(context):
+            self.membership.delete()
+            return b"%PDF-1.4\nPrivateSchedule\n%%EOF"
+
+        with patch("projects.views.render_gantt_pdf", side_effect=revoke_membership) as renderer:
+            response = self.client.get(self.pdf_url)
+        renderer.assert_called_once()
+        self.assertNotContains(response, "PrivateSchedule", status_code=404)
+        self.assertNotIn("Content-Disposition", response)
+
+    @patch("projects.gantt.PERIODS_PER_DOCUMENT", 1)
+    def test_renderer_error_or_truncated_file_returns_localized_recovery_for_the_same_document(self):
+        self.project.tasks.create(title="PrivateSchedule", start_date=date(2026, 3, 7), due_date=date(2026, 3, 21))
+        heading = gettext("Could not create the Gantt PDF")
+        self.assertNotEqual(heading, "Could not create the Gantt PDF")
+        for failure in [RuntimeError("InternalRendererDetails"), b"%PDF-1.4\nInternalRendererDetails"]:
+            with self.subTest(failure=failure), patch("projects.views.render_gantt_pdf", side_effect=[failure]):
+                with self.assertLogs("projects.views", level="ERROR"):
+                    response = self.client.get(self.pdf_url, {"part": 2})
+                self.assertContains(response, f"<h1>{heading}</h1>", status_code=503, html=True)
+                self.assertContains(response, f'href="{self.print_url}?part=2"', status_code=503)
+                self.assertContains(response, f'href="{self.url}"', status_code=503)
+                self.assertNotContains(response, "InternalRendererDetails", status_code=503)
+                self.assertNotContains(response, "PrivateSchedule", status_code=503)
+                self.assertNotIn("Content-Disposition", response)
+                self.assertIn("no-store", response["Cache-Control"])
+
+    def test_missing_local_resources_fail_without_disclosing_paths(self):
+        with TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder), DEBUG=True):
+            with self.assertLogs("projects.views", level="ERROR"), self.assertLogs("django.request", level="ERROR"):
+                response = self.client.get(self.pdf_url)
+        self.assertNotContains(response, folder, status_code=503)
+        self.assertNotContains(response, "FileNotFoundError", status_code=503)
+        self.assertNotContains(response, "gantt-print.css", status_code=503)
+        self.assertContains(response, gettext("Could not create the Gantt PDF"), status_code=503)
