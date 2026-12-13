@@ -173,5 +173,35 @@ msgstr "کارها را در سه ستون تابلو دنبال کنید و ب�
 msgid "The progress bar above the board shows the percentage of completed tasks."
 msgstr "نوار پیشرفت بالای تابلو، درصد کارهای تکمیل‌شده را نشان می‌دهد."
 
-msgid "Project members can post and read comments on task details, with the author's username and Jalali time. Gantt charts and PDF export are planned for the next phase."
-msgstr "اعضای پروژه می‌توانند در صفحهٔ جزئیات کار نظر ثبت کنند و نظرات را با نام کاربری نویسنده و زمان شمسی ببینند. گانت چارت و خروجی PDF برای مرحلهٔ بعد در نظر گرفته شده‌اند."
+msgid "Gantt schedule"
+msgstr "زمان‌بندی گانت"
+
+msgid "View Gantt schedule"
+msgstr "مشاهدهٔ زمان‌بندی گانت"
+
+msgid "Scheduled tasks"
+msgstr "کارهای زمان‌بندی‌شده"
+
+msgid "Schedule range"
+msgstr "محدودهٔ زمانی"
+
+msgid "to"
+msgstr "تا"
+
+msgid "Calendar days including the start and end dates"
+msgstr "تعداد روزهای تقویمی با احتساب روز شروع و پایان"
+
+msgid "Tasks without a complete date range"
+msgstr "فاقد بازهٔ کامل"
+
+msgid "No tasks have a complete date range to display."
+msgstr "کاری با بازهٔ کامل برای نمایش وجود ندارد."
+
+msgid "This project has no tasks yet."
+msgstr "هنوز کاری برای این پروژه ثبت نشده است."
+
+msgid "Open the Gantt schedule from the project board. Tasks are sorted by start date, then due date. Tasks missing either date are listed separately."
+msgstr "زمان‌بندی گانت را از تابلوی پروژه باز کنید. کارها به‌ترتیب تاریخ شروع و سپس مهلت پایان نمایش داده می‌شوند. اگر یک یا هر دو تاریخ ثبت نشده باشد، عنوان کار در بخش «فاقد بازهٔ کامل» می‌آید."
+
+msgid "Project members can post and read comments on task details, with the author's username and Jalali time."
+msgstr "اعضای پروژه می‌توانند در صفحهٔ جزئیات کار نظر ثبت کنند و نظرات را با نام کاربری نویسنده و زمان شمسی ببینند."

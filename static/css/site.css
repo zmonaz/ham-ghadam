@@ -120,7 +120,20 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .empty-state h3 { margin-bottom: 6px; font-size: 15px; }
 .empty-state p { margin-bottom: 18px; color: var(--muted); font-size: 12px; }
 .back-link { display: inline-block; margin-bottom: 20px; color: var(--muted); font-size: 12px; }
-.project-detail-heading { margin-bottom: 24px; }
+.project-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+.project-detail-heading > div { min-inline-size: 0; overflow-wrap: anywhere; }
+.gantt-data-link { display: inline-flex; align-items: center; min-block-size: 44px; font-size: .875rem; }
+.back-link.gantt-data-link { color: var(--accent-dark); }
+.gantt-page { max-inline-size: 56rem; margin-inline: auto; overflow-wrap: anywhere; }
+.gantt-page h1 { margin-block: 6px 16px; font-size: 1.875rem; }
+.gantt-page p { margin-block: 6px 0; color: #59657b; font-size: .875rem; line-height: 1.9; }
+.gantt-section { margin-block-start: 24px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.gantt-section h2 { margin-block-end: 12px; font-size: 1.125rem; }
+.gantt-range { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.gantt-task-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.gantt-task-row { min-inline-size: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: .9375rem; }
+.gantt-task-row h3 { margin: 0; font-size: inherit; }
+.gantt-task-row .task-dates { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-block: 8px 0; font-size: .875rem; }
 .task-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 17px; }
 .task-list-card { padding: 22px; }
 .task-list-card .section-heading { margin: 0 0 13px; }
@@ -191,7 +204,7 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .assigned-task-list { display: grid; gap: 10px; }
 .assigned-task-link { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px; background: white; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; overflow-wrap: anywhere; }
 .assigned-task-link > span { color: #59657b; font-size: 12px; }
-:where(.task-edit, .task-detail-link, .task-detail-card .button, .back-link, .task-status-actions button, .assigned-task-link):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 3px; }
+:where(.task-edit, .task-detail-link, .task-detail-card .button, .back-link, .task-status-actions button, .assigned-task-link, .gantt-data-link):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 3px; }
 .visually-hidden { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
 
 @media (max-width: 1100px) {

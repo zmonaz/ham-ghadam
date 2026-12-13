@@ -1,15 +1,17 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
-from .models import ProjectMember, Task
+from .models import Project, ProjectMember, Task
 from .services import (
     add_project_member,
+    build_gantt_data,
     change_task_status,
     create_project_task,
     create_project_with_owner,
@@ -87,6 +89,17 @@ def create_task(request, pk):
         "projects/project_detail.html",
         _project_context(project, request.user, task_form=form),
     )
+
+
+@login_required
+@require_safe
+def gantt(request, pk):
+    try:
+        context = build_gantt_data(actor=request.user, project_id=pk)
+    except Project.DoesNotExist:
+        raise Http404 from None
+    context["day_count_display"] = digits.en_to_fa(str(context["time_range"]["day_count"]))
+    return render(request, "projects/gantt.html", context)
 
 
 def _task_context(project, task, comment_form=None):

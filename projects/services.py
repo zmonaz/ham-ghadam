@@ -20,6 +20,70 @@ def visible_projects(user):
     )
 
 
+def build_gantt_data(*, actor, project_id):
+    """Return a visible project's schedule in inclusive calendar days.
+
+    Scheduled rows sort by start date, due date, then ID. Both offsets are
+    zero-based from the earliest scheduled start. Incomplete rows stay in ID
+    order and never contribute to the range. An empty range has no endpoints.
+    """
+    project = visible_projects(actor).get(pk=project_id)
+    tasks = project.tasks.only(
+        "pk", "title", "status", "start_date", "due_date"
+    ).order_by("pk")
+    scheduled_tasks = []
+    tasks_without_complete_range = []
+
+    for task in tasks:
+        start_date = task.start_date
+        due_date = task.due_date
+        if start_date is None or due_date is None or due_date < start_date:
+            tasks_without_complete_range.append({"id": task.pk, "title": task.title})
+            continue
+
+        scheduled_tasks.append({
+            "id": task.pk,
+            "title": task.title,
+            "status": task.status,
+            "status_label": task.get_status_display(),
+            "start_date": start_date,
+            "due_date": due_date,
+            "duration_days": (due_date - start_date).days + 1,
+        })
+
+    scheduled_tasks.sort(
+        key=lambda task: (task["start_date"], task["due_date"], task["id"])
+    )
+
+    if scheduled_tasks:
+        range_start = scheduled_tasks[0]["start_date"]
+        range_end = max(task["due_date"] for task in scheduled_tasks)
+        for task in scheduled_tasks:
+            task["start_offset_days"] = (task["start_date"] - range_start).days
+            task["end_offset_days"] = (task["due_date"] - range_start).days
+        range_day_count = (range_end - range_start).days + 1
+    else:
+        range_start = None
+        range_end = None
+        range_day_count = 0
+
+    return {
+        "project": project,
+        "scheduled_tasks": scheduled_tasks,
+        "tasks_without_complete_range": tasks_without_complete_range,
+        "time_range": {
+            "start_date": range_start,
+            "end_date": range_end,
+            "day_count": range_day_count,
+        },
+        "day_scale": {
+            "unit": "day",
+            "days_per_unit": 1,
+            "duration_includes_end_date": True,
+        },
+    }
+
+
 def create_project_with_owner(*, title, description, owner):
     with transaction.atomic():
         project = Project.objects.create(

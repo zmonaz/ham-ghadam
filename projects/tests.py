@@ -12,7 +12,13 @@ from persiantools import digits
 
 from .dates import JalaliDateField, format_jalali_date, format_jalali_datetime
 from .models import Comment, Project, ProjectMember, Task
-from .services import change_task_status, create_project_task, create_task_comment, update_project_task
+from .services import (
+    build_gantt_data,
+    change_task_status,
+    create_project_task,
+    create_task_comment,
+    update_project_task,
+)
 
 
 class ProjectWorkflowTests(TestCase):
@@ -1470,3 +1476,172 @@ class OverdueTaskWorkflowTests(TestCase):
         self.assertNotContains(response, self.overdue_task.title)
         self.assertNotContains(response, "Private late task")
         self.assertNotContains(response, 'class="task-overdue"')
+
+
+class GanttDataTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="gantt-owner")
+        cls.member = User.objects.create_user(username="gantt-member")
+        cls.outsider = User.objects.create_user(username="gantt-outsider")
+        cls.project = Project.objects.create(title="Gantt project", owner=cls.owner)
+        cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
+        cls.url = reverse("projects:gantt", args=[cls.project.pk])
+        cls.board_url = reverse("projects:detail", args=[cls.project.pk])
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def test_empty_project_has_no_timeline_and_links_back_to_the_board(self):
+        board = self.client.get(self.board_url)
+        self.assertContains(board, f'href="{self.url}"')
+        self.assertContains(board, gettext("View Gantt schedule"))
+        self.assertEqual(board.context["progress_percentage"], 0)
+
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{self.board_url}"')
+        self.assertContains(response, gettext("This project has no tasks yet."))
+        self.assertNotContains(response, gettext("Schedule range"))
+        self.assertEqual(response.context["scheduled_tasks"], [])
+        self.assertEqual(response.context["tasks_without_complete_range"], [])
+        self.assertEqual(response.context["time_range"], {
+            "start_date": None, "end_date": None, "day_count": 0,
+        })
+
+    def test_incomplete_dates_are_listed_without_extending_a_one_day_schedule(self):
+        undated = self.project.tasks.create(title="No dates")
+        start_only = self.project.tasks.create(title="Start only", start_date=date(2025, 1, 1))
+        due_only = self.project.tasks.create(title="Due only", due_date=date(2027, 1, 1))
+        day = date(2026, 3, 21)
+        one_day = self.project.tasks.create(title="One day", start_date=day, due_date=day)
+
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["time_range"], {
+            "start_date": day, "end_date": day, "day_count": 1,
+        })
+        row, = response.context["scheduled_tasks"]
+        self.assertEqual(row["id"], one_day.pk)
+        self.assertEqual((row["start_offset_days"], row["end_offset_days"], row["duration_days"]), (0, 0, 1))
+        self.assertContains(response, 'data-duration-days="1"', count=1)
+        self.assertContains(response, digits.en_to_fa("1405/01/01"))
+        self.assertNotContains(response, "2026-03-21")
+
+        heading = gettext("Tasks without a complete date range")
+        self.assertNotEqual(heading, "Tasks without a complete date range")
+        scheduled, separator, incomplete = response.content.decode().partition(f"<h2>{heading}</h2>")
+        self.assertTrue(separator)
+        self.assertIn(one_day.title, scheduled)
+        self.assertNotIn(one_day.title, incomplete)
+        missing = [undated, start_only, due_only]
+        self.assertEqual(response.context["tasks_without_complete_range"], [
+            {"id": task.pk, "title": task.title} for task in missing
+        ])
+        for task in missing:
+            self.assertIn(task.title, incomplete)
+            self.assertNotIn(task.title, scheduled)
+
+    def test_scheduled_tasks_have_stable_date_order_and_inclusive_day_offsets(self):
+        start = date(2026, 3, 21)
+        later = self.project.tasks.create(
+            title="Later", start_date=date(2026, 3, 23), due_date=date(2026, 3, 24),
+        )
+        longest = self.project.tasks.create(title="Longest", start_date=start, due_date=date(2026, 3, 27))
+        first = self.project.tasks.create(title="First", start_date=start, due_date=start)
+        tied = self.project.tasks.create(title="Tied", start_date=start, due_date=start)
+
+        data = build_gantt_data(actor=self.owner, project_id=self.project.pk)
+        self.assertEqual(data["day_scale"], {
+            "unit": "day", "days_per_unit": 1, "duration_includes_end_date": True,
+        })
+        self.assertEqual(data["time_range"], {
+            "start_date": start, "end_date": date(2026, 3, 27), "day_count": 7,
+        })
+        self.assertEqual([
+            (row["id"], row["start_offset_days"], row["end_offset_days"], row["duration_days"])
+            for row in data["scheduled_tasks"]
+        ], [(first.pk, 0, 0, 1), (tied.pk, 0, 0, 1), (longest.pk, 0, 6, 7), (later.pk, 2, 3, 2)])
+
+    def test_only_incomplete_tasks_have_no_range_until_a_valid_edit(self):
+        task = self.project.tasks.create(
+            title="<b>Report</b>", start_date=date(2026, 3, 20), status=Task.Status.DONE,
+        )
+        comment = create_task_comment(task=task, actor=self.member, body="Keep this comment")
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, task.pk])
+        fields = {"title": task.title, "status": task.status, "start_date": "1404/12/29"}
+        invalid = self.client.post(edit_url, {**fields, "due_date": "1404/12/28"})
+        self.assertIn("due_date", invalid.context["form"].errors)
+        response = self.client.get(self.url)
+        self.assertContains(response, gettext("No tasks have a complete date range to display."))
+        self.assertContains(response, "&lt;b&gt;Report&lt;/b&gt;")
+        self.assertNotContains(response, task.title)
+        self.assertNotContains(response, gettext("Schedule range"))
+        self.assertEqual(response.context["time_range"]["day_count"], 0)
+        self.assertEqual(response.context["scheduled_tasks"], [])
+
+        board = self.client.post(edit_url, {**fields, "due_date": "1405/01/01"}, follow=True)
+        self.assertRedirects(board, self.board_url)
+        self.assertEqual(board.context["progress_percentage"], 100)
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["tasks_without_complete_range"], [])
+        self.assertEqual(response.context["time_range"], {
+            "start_date": date(2026, 3, 20), "end_date": date(2026, 3, 21), "day_count": 2,
+        })
+        row, = response.context["scheduled_tasks"]
+        self.assertEqual((row["id"], row["status"]), (task.pk, Task.Status.DONE))
+        self.assertContains(response, digits.en_to_fa("1404/12/29"))
+        self.assertContains(response, digits.en_to_fa("1405/01/01"))
+        self.assertNotContains(response, task.title)
+        self.assertNotContains(response, comment.body)
+        self.assertEqual(task.comments.get(), comment)
+
+    def test_owner_and_member_see_only_the_requested_projects_tasks_and_dates(self):
+        local = self.project.tasks.create(
+            title="This project schedule", start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+        shared = Project.objects.create(title="Other shared project", owner=self.member)
+        ProjectMember.objects.create(project=shared, user=self.owner)
+        private = Project.objects.create(title="Private project", owner=self.outsider)
+        for other in [shared, private]:
+            other.tasks.create(title="Other scheduled task", start_date=date(2020, 1, 1), due_date=date(2030, 1, 1))
+            other.tasks.create(title="Other undated task")
+
+        for actor in [self.owner, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.url, {"project_id": shared.pk})
+                self.assertEqual(response.context["project"], self.project)
+                self.assertEqual([row["id"] for row in response.context["scheduled_tasks"]], [local.pk])
+                self.assertEqual(response.context["tasks_without_complete_range"], [])
+                self.assertEqual(response.context["time_range"]["day_count"], 2)
+                self.assertContains(response, local.title)
+                self.assertNotContains(response, "Other scheduled task")
+                self.assertNotContains(response, "Other undated task")
+
+    def test_guests_nonmembers_and_removed_members_cannot_read_gantt_data(self):
+        task = self.project.tasks.create(
+            title="Private scheduled task", assignee=self.outsider,
+            start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+        incomplete = self.project.tasks.create(title="Private incomplete task")
+        self.assertContains(self.client.get(self.url), task.title)
+        self.membership.delete()
+        for actor in [self.member, self.outsider, AnonymousUser()]:
+            with self.subTest(actor=actor):
+                with self.assertRaises(Project.DoesNotExist):
+                    build_gantt_data(actor=actor, project_id=self.project.pk)
+                if actor.is_authenticated:
+                    self.client.force_login(actor)
+                    response = self.client.get(self.url)
+                    self.assertEqual(response.status_code, 404)
+                else:
+                    self.client.logout()
+                    response = self.client.get(self.url)
+                    self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.url}')
+                for hidden in [self.project, task, incomplete]:
+                    self.assertNotContains(response, hidden.title, status_code=response.status_code)
+
+    def test_missing_project_and_write_requests_are_rejected(self):
+        self.assertEqual(self.client.get(reverse("projects:gantt", args=[self.project.pk + 1])).status_code, 404)
+        self.assertEqual(self.client.head(self.url).status_code, 200)
+        self.assertEqual(self.client.post(self.url, {"title": "Unexpected task"}).status_code, 405)
+        self.assertFalse(self.project.tasks.exists())

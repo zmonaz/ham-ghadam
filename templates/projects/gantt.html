@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n jalali l10n %}
+{% block title %}{% translate "Gantt schedule" %} | {{ project.title }}{% endblock %}
+{% block content %}
+<a class="back-link gantt-data-link" href="{% url 'projects:detail' project.pk %}">{% translate "Back to project" %}</a>
+<article class="content-card gantt-page">
+  <bdi class="eyebrow">{{ project.title }}</bdi>
+  <h1>{% translate "Gantt schedule" %}</h1>
+  {% if scheduled_tasks %}
+    <p class="gantt-range">
+      <strong>{% translate "Schedule range" %}:</strong>
+      <bdi dir="ltr">{{ time_range.start_date|jalali_date }}</bdi>
+      {% translate "to" %}
+      <bdi dir="ltr">{{ time_range.end_date|jalali_date }}</bdi>
+    </p>
+    <p>{% translate "Calendar days including the start and end dates" %}: {{ day_count_display }}</p>
+    <section class="gantt-section">
+      <h2>{% translate "Scheduled tasks" %}</h2>
+      <ol class="gantt-task-list" role="list">
+        {% for task in scheduled_tasks %}
+          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}"
+              data-start-offset-days="{{ task.start_offset_days|unlocalize }}"
+              data-end-offset-days="{{ task.end_offset_days|unlocalize }}"
+              data-duration-days="{{ task.duration_days|unlocalize }}">
+            <h3><bdi>{{ task.title }}</bdi></h3>
+            {% include "projects/_task_dates.html" with task=task only %}
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  {% elif tasks_without_complete_range %}
+    <p>{% translate "No tasks have a complete date range to display." %}</p>
+  {% else %}
+    <p>{% translate "This project has no tasks yet." %}</p>
+  {% endif %}
+  {% if tasks_without_complete_range %}
+    <section class="gantt-section">
+      <h2>{% translate "Tasks without a complete date range" %}</h2>
+      <ul class="gantt-task-list" role="list">
+        {% for task in tasks_without_complete_range %}
+          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}"><bdi>{{ task.title }}</bdi></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</article>
+{% endblock %}

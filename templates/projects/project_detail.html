@@ -5,6 +5,7 @@
 <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
 <section class="project-detail-heading">
   <div><span class="eyebrow">پروژه</span><h1>{{ project.title }}</h1><p>{{ project.description|default:"برای این پروژه توضیحی ثبت نشده است." }}</p></div>
+  <a class="button button-outline gantt-data-link" href="{% url 'projects:gantt' project.pk %}">{% translate "View Gantt schedule" %}</a>
 </section>
 <div class="task-layout">
   <section class="content-card task-list-card">
