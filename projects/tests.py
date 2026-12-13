@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 from django.utils.translation import gettext
 from persiantools import digits
 
@@ -1503,6 +1504,7 @@ class GanttDataTests(TestCase):
         self.assertContains(response, gettext("This project has no tasks yet."))
         self.assertNotContains(response, gettext("Schedule range"))
         self.assertNotContains(response, 'class="gantt-chart"')
+        self.assertNotContains(response, 'id="gantt-list-mode"')
         self.assertEqual(response.context["scheduled_tasks"], [])
         self.assertEqual(response.context["tasks_without_complete_range"], [])
         self.assertEqual(response.context["time_range"], {
@@ -1527,6 +1529,8 @@ class GanttDataTests(TestCase):
         self.assertContains(response, 'style="--days: 1"')
         self.assertContains(response, 'class="gantt-bar"', count=1)
         self.assertContains(response, 'style="--offset: 0; --duration: 1"')
+        self.assertContains(response, 'class="gantt-ruler"', count=1)
+        self.assertContains(response, 'style="--offset: 0"', count=1)
         self.assertContains(response, digits.en_to_fa("1405/01/01"))
         self.assertNotContains(response, "2026-03-21")
 
@@ -1537,12 +1541,14 @@ class GanttDataTests(TestCase):
         self.assertIn(one_day.title, scheduled)
         self.assertNotIn(one_day.title, incomplete)
         missing = [undated, start_only, due_only]
-        self.assertEqual(response.context["tasks_without_complete_range"], [
-            {"id": task.pk, "title": task.title} for task in missing
-        ])
+        self.assertEqual(
+            [(row["id"], row["title"]) for row in response.context["tasks_without_complete_range"]],
+            [(task.pk, task.title) for task in missing],
+        )
         for task in missing:
             self.assertIn(task.title, incomplete)
             self.assertNotIn(task.title, scheduled)
+        self.assertEqual(incomplete.count(undated.get_status_display()), 3)
 
     def test_scheduled_tasks_have_stable_date_order_and_inclusive_day_offsets(self):
         start = date(2026, 3, 21)
@@ -1628,6 +1634,7 @@ class GanttDataTests(TestCase):
             start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
         )
         incomplete = self.project.tasks.create(title="Private incomplete task")
+        invalid = self.project.tasks.create(title="Private invalid task", start_date=date.min, due_date=date.min)
         self.assertContains(self.client.get(self.url), task.title)
         self.membership.delete()
         for actor in [self.member, self.outsider, AnonymousUser()]:
@@ -1642,8 +1649,9 @@ class GanttDataTests(TestCase):
                     self.client.logout()
                     response = self.client.get(self.url)
                     self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.url}')
-                for hidden in [self.project, task, incomplete]:
+                for hidden in [self.project, task, incomplete, invalid]:
                     self.assertNotContains(response, hidden.title, status_code=response.status_code)
+                self.assertNotContains(response, gettext("Invalid date ranges"), status_code=response.status_code)
 
     def test_missing_project_and_write_requests_are_rejected(self):
         self.assertEqual(self.client.get(reverse("projects:gantt", args=[self.project.pk + 1])).status_code, 404)
@@ -1670,8 +1678,9 @@ class GanttDataTests(TestCase):
         html = response.content.decode()
         ruler, *rows = html.split('<li class="gantt-row"')
         self.assertEqual(len(rows), 3)
-        for day in range(1, 6):
-            mark = f'<span style="--offset: {day - 1}">{digits.en_to_fa(str(day))}</span>'
+        dates = ["1404/12/28", "1404/12/29", "1405/01/01", "1405/01/02", "1405/01/03"]
+        for offset, label in enumerate(dates):
+            mark = f'<span style="--offset: {offset}"><bdi dir="ltr">{digits.en_to_fa(label)}</bdi></span>'
             self.assertIn(mark, ruler)
             ruler = ruler.partition(mark)[2]
         for row, (task, offset, duration) in zip(rows, [(first, 0, 3), (overlap, 1, 3), (last, 4, 1)]):
@@ -1709,6 +1718,89 @@ class GanttDataTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'style="--days: 730"')
         self.assertContains(response, 'style="--offset: 729; --duration: 1"')
-        self.assertContains(response, f'<span style="--offset: 729">{digits.en_to_fa("730")}</span>')
+        for offset, label in [(0, "1402/10/11"), (729, "1404/10/09")]:
+            self.assertContains(
+                response, f'<span style="--offset: {offset}"><bdi dir="ltr">{digits.en_to_fa(label)}</bdi></span>',
+                count=1, html=True,
+            )
         self.assertContains(response, 'class="gantt-bar"', count=2)
         self.assertLessEqual(len(response.context["gantt_ticks"]), 366)
+
+    def test_ruler_and_text_dates_match_edit_form_across_a_jalali_leap_day(self):
+        task = self.project.tasks.create(title="Year end")
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, task.pk])
+        response = self.client.post(edit_url, {
+            "title": task.title, "start_date": digits.en_to_fa("1403/12/30"), "due_date": "1404/1/1",
+        })
+        self.assertRedirects(response, self.board_url)
+        form = self.client.get(edit_url).context["form"]
+        response = self.client.get(self.url)
+        html = response.content.decode()
+        ruler = html.split('<div class="gantt-ruler">', 1)[1].split('</div>', 1)[0]
+        dates = html.split('<dl class="task-dates">', 1)[1].split('</dl>', 1)[0]
+        for field, expected in [("start_date", "1403/12/30"), ("due_date", "1404/01/01")]:
+            label = form[field].value()
+            self.assertEqual(label, digits.en_to_fa(expected))
+            self.assertInHTML(f'<bdi dir="ltr">{label}</bdi>', ruler, count=1)
+            self.assertInHTML(f'<bdi dir="ltr">{label}</bdi>', dates, count=1)
+        self.assertContains(response, f'{gettext("Duration (days)")}: {digits.en_to_fa("2")}')
+        self.assertNotContains(response, "2025-03-")
+
+    def test_text_list_has_one_readable_row_per_task_with_status_and_escaped_titles(self):
+        self.project.title = "<em>Schedule & dates</em>"
+        self.project.save(update_fields=["title"])
+        day = date(2026, 3, 21)
+        tasks = [
+            self.project.tasks.create(
+                title=f'<script>"{status}"</script> & review', status=status, start_date=day, due_date=day,
+            ) for status in Task.Status.values
+        ]
+        response = self.client.get(self.url)
+        self.assertNotContains(response, self.project.title)
+        self.assertContains(response, escape(self.project.title))
+        self.assertContains(
+            response, '<input type="checkbox" id="gantt-list-mode" aria-controls="gantt-schedule">', html=True,
+        )
+        self.assertContains(
+            response, f'<label for="gantt-list-mode">{gettext("Show as a text list")}</label>', html=True,
+        )
+        self.assertContains(response, 'id="gantt-schedule"', count=1)
+        self.assertContains(response, f'<ol class="gantt-rows" role="list" aria-label="{gettext("Scheduled tasks")}">')
+        rows = response.content.decode().split('<li class="gantt-row"')[1:]
+        self.assertEqual(len(rows), len(tasks))
+        for task, row in zip(tasks, rows):
+            with self.subTest(status=task.status):
+                self.assertNotContains(response, task.title)
+                self.assertContains(response, escape(task.title), count=1)
+                text, track = row.split('<div class="gantt-track" aria-hidden="true">')
+                self.assertIn(escape(task.title), text)
+                self.assertIn(gettext("Status"), text)
+                self.assertIn(task.get_status_display(), text)
+                self.assertIn(gettext("Start date"), text)
+                self.assertIn(gettext("Due date"), text)
+                self.assertIn(f'{gettext("Duration (days)")}: {digits.en_to_fa("1")}', text)
+                self.assertIn('class="gantt-bar"', track)
+
+    def test_unsupported_dates_are_reported_without_distorting_other_rows(self):
+        for day in (date.min, date.max):
+            self.project.tasks.create(title=f"<em>Outside {day.year}</em>", start_date=day, due_date=day)
+        response = self.client.get(self.url)
+        self.assertContains(response, gettext("No tasks have a valid date range to display."))
+        self.assertContains(response, gettext("Invalid date ranges"))
+        self.assertNotEqual(gettext("Invalid date ranges"), "Invalid date ranges")
+        self.assertNotContains(response, 'class="gantt-chart"')
+        self.assertNotContains(response, gettext("This project has no tasks yet."))
+        self.assertNotContains(response, gettext("Tasks without a complete date range"))
+
+        day = date(2026, 3, 21)
+        self.project.tasks.create(title="Valid", start_date=day, due_date=day)
+        self.project.tasks.create(title="Unscheduled")
+        response = self.client.get(self.url)
+        self.assertEqual(response.context["time_range"], {"start_date": day, "end_date": day, "day_count": 1})
+        self.assertContains(response, 'class="gantt-bar"', count=1)
+        self.assertContains(response, gettext("Tasks without a complete date range"))
+        self.assertContains(response, "Unscheduled")
+        self.assertContains(response, 'class="message error"')
+        for invalid_date in (date.min, date.max):
+            self.assertContains(response, f"&lt;em&gt;Outside {invalid_date.year}&lt;/em&gt;")
+            self.assertNotContains(response, invalid_date.isoformat())

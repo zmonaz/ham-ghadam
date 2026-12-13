@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from .dates import MAX_JALALI_DATE, MIN_JALALI_DATE
 from .models import Comment, Project, ProjectMember, Task
 
 
@@ -24,8 +25,8 @@ def build_gantt_data(*, actor, project_id):
     """Return a visible project's schedule in inclusive calendar days.
 
     Scheduled rows sort by start date, due date, then ID. Both offsets are
-    zero-based from the earliest scheduled start. Incomplete rows stay in ID
-    order and never contribute to the range. An empty range has no endpoints.
+    zero-based from the earliest scheduled start. Incomplete and invalid rows
+    stay in ID order and never contribute to the range.
     """
     project = visible_projects(actor).get(pk=project_id)
     tasks = project.tasks.only(
@@ -33,19 +34,27 @@ def build_gantt_data(*, actor, project_id):
     ).order_by("pk")
     scheduled_tasks = []
     tasks_without_complete_range = []
+    tasks_with_invalid_range = []
 
     for task in tasks:
-        start_date = task.start_date
-        due_date = task.due_date
-        if start_date is None or due_date is None or due_date < start_date:
-            tasks_without_complete_range.append({"id": task.pk, "title": task.title})
-            continue
-
-        scheduled_tasks.append({
+        row = {
             "id": task.pk,
             "title": task.title,
             "status": task.status,
             "status_label": task.get_status_display(),
+        }
+        start_date = task.start_date
+        due_date = task.due_date
+        if start_date is None or due_date is None:
+            tasks_without_complete_range.append(row)
+            continue
+        # DateField can hold dates outside the supported Jalali calendar.
+        if not MIN_JALALI_DATE <= start_date <= due_date <= MAX_JALALI_DATE:
+            tasks_with_invalid_range.append(row)
+            continue
+
+        scheduled_tasks.append({
+            **row,
             "start_date": start_date,
             "due_date": due_date,
             "duration_days": (due_date - start_date).days + 1,
@@ -71,6 +80,7 @@ def build_gantt_data(*, actor, project_id):
         "project": project,
         "scheduled_tasks": scheduled_tasks,
         "tasks_without_complete_range": tasks_without_complete_range,
+        "tasks_with_invalid_range": tasks_with_invalid_range,
         "time_range": {
             "start_date": range_start,
             "end_date": range_end,

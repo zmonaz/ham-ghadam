@@ -13,28 +13,30 @@
       {% translate "to" %}
       <bdi dir="ltr">{{ time_range.end_date|jalali_date }}</bdi>
     </p>
-    <p>{% translate "Calendar days including the start and end dates" %}: {{ day_count_display }}</p>
+    <p>{% translate "Calendar days including the start and end dates" %}: {{ time_range.day_count|persian_digits }}</p>
     <section class="gantt-section">
       <h2 id="gantt-heading">{% translate "Gantt chart" %}</h2>
-      <p id="gantt-help">{% translate "Days are numbered from right to left, starting at 1. Scroll horizontally for longer schedules." %}</p>
-      <div class="gantt-scroll" role="region" tabindex="0" aria-labelledby="gantt-heading" aria-describedby="gantt-help">
+      <p id="gantt-help">{% translate "Each column represents one Jalali calendar day. Dates run from right to left. Scroll horizontally to see more days." %}</p>
+      <input type="checkbox" id="gantt-list-mode" aria-controls="gantt-schedule">
+      <label for="gantt-list-mode">{% translate "Show as a text list" %}</label>
+      <div id="gantt-schedule" class="gantt-scroll" role="region" tabindex="0" aria-labelledby="gantt-heading" aria-describedby="gantt-help">
         <div class="gantt-chart" style="--days: {{ time_range.day_count|unlocalize }}">
           <div class="gantt-axis" aria-hidden="true">
             <div class="gantt-caption">{% translate "Scheduled tasks" %}</div>
             <div class="gantt-ruler">
               {% for tick in gantt_ticks %}
-                <span style="--offset: {{ tick.offset|unlocalize }}">{{ tick.number }}</span>
+                <span style="--offset: {{ tick.offset|unlocalize }}"><bdi dir="ltr">{{ tick.date|jalali_date }}</bdi></span>
               {% endfor %}
             </div>
           </div>
-          <ol class="gantt-rows" role="list">
+          <ol class="gantt-rows" role="list" aria-label="{% translate 'Scheduled tasks' %}">
             {% for task in scheduled_tasks %}
-              <li class="gantt-row" data-task-id="{{ task.id|unlocalize }}"
+              <li class="gantt-row" data-task-id="{{ task.id|unlocalize }}" data-status="{{ task.status }}"
                   data-start-offset-days="{{ task.start_offset_days|unlocalize }}"
                   data-end-offset-days="{{ task.end_offset_days|unlocalize }}"
                   data-duration-days="{{ task.duration_days|unlocalize }}">
                 <div class="gantt-caption">
-                  <h3><bdi>{{ task.title }}</bdi></h3>
+                  {% include "projects/_gantt_task.html" with task=task only %}
                   {% include "projects/_task_dates.html" with task=task only %}
                 </div>
                 <div class="gantt-track" aria-hidden="true">
@@ -46,17 +48,34 @@
         </div>
       </div>
     </section>
+  {% elif tasks_with_invalid_range %}
+    <p>{% translate "No tasks have a valid date range to display." %}</p>
   {% elif tasks_without_complete_range %}
     <p>{% translate "No tasks have a complete date range to display." %}</p>
   {% else %}
     <p>{% translate "This project has no tasks yet." %}</p>
+  {% endif %}
+  {% if tasks_with_invalid_range %}
+    <section class="gantt-section">
+      <h2>{% translate "Invalid date ranges" %}</h2>
+      <p class="message error">{% translate "These tasks cannot be plotted. Check the order of their dates and whether both dates are supported by the Jalali calendar." %}</p>
+      <ul class="gantt-task-list" role="list">
+        {% for task in tasks_with_invalid_range %}
+          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}" data-status="{{ task.status }}">
+            {% include "projects/_gantt_task.html" with task=task only %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
   {% endif %}
   {% if tasks_without_complete_range %}
     <section class="gantt-section">
       <h2>{% translate "Tasks without a complete date range" %}</h2>
       <ul class="gantt-task-list" role="list">
         {% for task in tasks_without_complete_range %}
-          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}"><bdi>{{ task.title }}</bdi></li>
+          <li class="gantt-task-row" data-task-id="{{ task.id|unlocalize }}" data-status="{{ task.status }}">
+            {% include "projects/_gantt_task.html" with task=task only %}
+          </li>
         {% endfor %}
       </ul>
     </section>

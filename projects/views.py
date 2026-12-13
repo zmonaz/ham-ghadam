@@ -1,3 +1,4 @@
+from datetime import timedelta
 from math import ceil
 
 from django.contrib import messages
@@ -100,14 +101,14 @@ def gantt(request, pk):
         context = build_gantt_data(actor=request.user, project_id=pk)
     except Project.DoesNotExist:
         raise Http404 from None
-    day_count = context["time_range"]["day_count"]
-    context["day_count_display"] = digits.en_to_fa(str(day_count))
+    time_range = context["time_range"]
+    day_count = time_range["day_count"]
     if day_count:
         # Limit the ruler to a year's worth of labels while keeping both endpoints.
         last_offset = day_count - 1
         step = max(1, ceil(last_offset / 365))
         context["gantt_ticks"] = [
-            {"offset": offset, "number": digits.en_to_fa(str(offset + 1))}
+            {"offset": offset, "date": time_range["start_date"] + timedelta(days=offset)}
             for offset in (*range(0, last_offset, step), last_offset)
         ]
     return render(request, "projects/gantt.html", context)

@@ -8,6 +8,10 @@ from persiantools import digits
 from persiantools.jdatetime import JalaliDate
 
 
+MIN_JALALI_DATE = JalaliDate.min.to_gregorian()
+MAX_JALALI_DATE = JalaliDate.max.to_gregorian()
+
+
 def _local_date(value):
     if isinstance(value, datetime):
         if timezone.is_aware(value):

@@ -1,0 +1,8 @@
+{% load i18n jalali %}
+<h3><bdi>{{ task.title }}</bdi></h3>
+<div class="gantt-meta">
+  <span class="gantt-status"><span class="visually-hidden">{% translate "Status" %}: </span>{{ task.status_label }}</span>
+  {% if task.duration_days %}
+    <span>{% translate "Duration (days)" %}: {{ task.duration_days|persian_digits }}</span>
+  {% endif %}
+</div>
