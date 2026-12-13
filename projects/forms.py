@@ -52,12 +52,14 @@ class TaskForm(forms.ModelForm):
 
     class Meta:
         model = Task
-        fields = ("title", "status", "assignee", "start_date", "due_date")
+        fields = ("title", "description", "status", "assignee", "start_date", "due_date")
         labels = {
             "title": _("Task title"),
+            "description": _("Description (optional)"),
             "status": _("Status"),
             "assignee": _("Assignee"),
         }
+        widgets = {"description": forms.Textarea(attrs={"dir": "auto", "rows": 3})}
 
 
 class CommentForm(forms.ModelForm):

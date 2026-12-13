@@ -575,6 +575,96 @@ class TaskBoardTests(TestCase):
         task = self.project.tasks.get(title="Review report")
         self.assertEqual(task.assignee, self.owner)
         self.assertEqual(task.status, Task.Status.IN_PROGRESS)
+        self.assertEqual(task.description, "")
+
+    def test_multiline_description_survives_creation_editing_and_quick_status_changes(self):
+        board_url = reverse("projects:detail", args=[self.project.pk])
+        board = self.client.get(board_url)
+        self.assertContains(board, '<label for="id_description">')
+        self.assertContains(board, gettext("Description (optional)"))
+        self.assertFalse(board.context["task_form"].fields["description"].required)
+        description = gettext("Task title") + " / API\n\nReview <draft> & notes"
+        fields = {
+            "title": "Release notes", "description": description, "assignee": self.member.pk,
+            "status": Task.Status.IN_PROGRESS, "start_date": "1405/01/01", "due_date": "1405/01/02",
+        }
+        response = self.client.post(reverse("projects:create_task", args=[self.project.pk]), fields)
+        self.assertRedirects(response, board_url)
+        task = self.project.tasks.get(title=fields["title"])
+        self.assertEqual(task.description, description)
+        comment = task.comments.create(author=self.member, body="Keep this discussion")
+        original = Task.objects.values().get(pk=task.pk)
+        edit_url = self.task_url("edit_task", task)
+        self.client.force_login(self.owner)
+        form_page = self.client.get(edit_url)
+        self.assertEqual(form_page.context["form"]["description"].value(), description)
+        self.assertContains(form_page, escape(description))
+        revised = "Updated notes\nNext steps"
+        self.assertRedirects(self.client.post(edit_url, fields | {"description": revised}), board_url)
+        self.assertEqual(Task.objects.values().get(pk=task.pk), original | {"description": revised})
+        self.assertEqual(task.comments.get(), comment)
+        self.assertContains(self.client.get(self.task_url("task_detail", task)), "Updated notes<br>Next steps")
+        self.client.post(self.task_url("update_task_status", task), {"status": Task.Status.DONE})
+        task.refresh_from_db()
+        self.assertEqual((task.status, task.description), (Task.Status.DONE, revised))
+
+    def test_omitted_description_is_preserved_but_an_empty_field_clears_it(self):
+        self.task.description = "Already saved"
+        self.task.save(update_fields=["description"])
+        url = self.task_url("edit_task")
+        fields = {"title": "Revised title", "assignee": self.member.pk}
+        invalid = self.client.post(url, fields | {"title": ""})
+        self.assertContains(invalid, self.task.description)
+        self.client.post(url, fields)
+        self.task.refresh_from_db()
+        self.assertEqual((self.task.title, self.task.description), (fields["title"], "Already saved"))
+        self.client.post(url, fields | {"description": ""})
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.description, "")
+        message = "No description has been added to this task."
+        self.assertNotEqual(gettext(message), message)
+        self.assertContains(self.client.get(self.task_url("task_detail")), gettext(message))
+
+    def test_invalid_create_and_edit_keep_the_description_draft_without_saving(self):
+        draft = "New draft\n</textarea><b>Notes</b>"
+        self.task.description = "Saved details"
+        self.task.save(update_fields=["description"])
+        fields = {
+            "title": "Revision", "description": draft,
+            "start_date": "1405/01/02", "due_date": "1405/01/01",
+        }
+        for url, form_name in [
+            (reverse("projects:create_task", args=[self.project.pk]), "task_form"),
+            (self.task_url("edit_task"), "form"),
+        ]:
+            with self.subTest(url=url):
+                response = self.client.post(url, fields)
+                self.assertContains(response, escape(draft))
+                self.assertNotContains(response, "</textarea><b>Notes</b>")
+                self.assertIn("due_date", response.context[form_name].errors)
+                self.assertEqual(self.project.tasks.get().description, "Saved details")
+
+    def test_service_preserves_omitted_descriptions_and_restores_rejected_updates(self):
+        task = create_project_task(
+            project=self.project, actor=self.member, title="Plan", description="  Part one\nPart two  ",
+        )
+        fields = {"task": task, "title": "Revised plan", "status": task.status, "assignee": self.member}
+        update_project_task(actor=self.owner, **fields)
+        task.refresh_from_db()
+        self.assertEqual(task.description, "Part one\nPart two")
+        for actor, changes, exception in [
+            (self.outsider, {"description": "Blocked"}, PermissionDenied),
+            (self.member, {"description": ["Invalid"]}, ValidationError),
+            (self.member, {"description": "Rejected", "assignee": self.outsider}, ValidationError),
+        ]:
+            with self.subTest(actor=actor, changes=changes):
+                with self.assertRaises(exception):
+                    update_project_task(actor=actor, **(fields | changes))
+                self.assertEqual(task.description, "Part one\nPart two")
+                self.assertEqual(Task.objects.get(pk=task.pk).description, task.description)
+        update_project_task(actor=self.member, description=" \t\n\u2003 ", **fields)
+        task.refresh_from_db()
+        self.assertEqual(task.description, "")
 
     def test_create_rejects_assignee_from_another_project_and_keeps_board(self):
         other_project = Project.objects.create(title="Other team", owner=self.outsider)
@@ -1005,6 +1095,33 @@ class TaskDetailTests(TestCase):
         response = self.client.get(self.detail_url())
         self.assertEqual(response.status_code, 404)
         self.assertNotContains(response, "&lt;script&gt;", status_code=404)
+
+    def test_description_is_plain_text_visible_only_with_the_correct_task(self):
+        first = gettext("Task description") + ' <script>alert("notes")</script> & API'
+        last = "VeryLongText" * 100
+        self.task.description = f"{first}\r\n\r\n{last}"
+        self.task.save(update_fields=["description"])
+        self.assertNotEqual(gettext("Task description"), "Task description")
+        for actor in [self.owner, self.member]:
+            self.client.force_login(actor)
+            page = self.client.get(self.detail_url())
+            self.assertContains(page, f'<dd dir="auto">{escape(first)}<br><br>{last}</dd>')
+            self.assertNotContains(page, "<script>")
+        for url in [
+            self.detail_url(self.other_visible_project, self.other_visible_task),
+            reverse("projects:detail", args=[self.project.pk]), reverse("dashboard:index"),
+            reverse("projects:gantt", args=[self.project.pk]), reverse("projects:gantt_print", args=[self.project.pk]),
+        ]:
+            self.assertNotContains(self.client.get(url), last)
+        self.membership.delete()
+        edit_url = reverse("projects:edit_task", args=[self.project.pk, self.task.pk])
+        for actor in [self.member, self.outsider]:
+            self.client.force_login(actor)
+            self.assertNotContains(self.client.get(self.detail_url()), last, status_code=404)
+            self.assertNotContains(self.client.get(edit_url), last, status_code=404)
+            response = self.client.post(edit_url, {"title": self.task.title, "description": "Blocked"})
+            self.assertEqual(response.status_code, 404)
+        self.assertEqual(Task.objects.get(pk=self.task.pk).description, self.task.description)
 
 
 class TaskCommentTests(TestCase):
@@ -2502,7 +2619,8 @@ class GanttPDFTests(GanttTestCase):
         new_year = date(2026, 3, 21)
         self.project.tasks.create(title="RowRelease", start_date=new_year, due_date=new_year)
         task = self.project.tasks.create(
-            title="RowReview", start_date=last_day, due_date=new_year, status=Task.Status.IN_PROGRESS,
+            title="RowReview", description="DescriptionOutsideSchedule",
+            start_date=last_day, due_date=new_year, status=Task.Status.IN_PROGRESS,
         )
         self.project.tasks.create(title="RowBuild", start_date=last_day, due_date=last_day, status=Task.Status.DONE)
         self.project.tasks.create(title="RowPending", start_date=last_day)
@@ -2524,6 +2642,7 @@ class GanttPDFTests(GanttTestCase):
                 text = "\n".join(self.read_pdf(response))
                 self.assertNotIn("Other", text)
                 self.assertNotIn("CommentOutsideSchedule", text)
+                self.assertNotIn(task.description, text)
                 self.assertNotIn("2026-03", text)
                 # Single-word markers stay stable across bidirectional PDF text extractors.
                 titles = re.findall(r"Row[A-Za-z]+", text)

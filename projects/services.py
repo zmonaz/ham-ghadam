@@ -204,11 +204,12 @@ def _save_project_task(task, actor):
 
 def create_project_task(
     *, project, actor, title, status=Task.Status.TODO, assignee=None,
-    start_date=None, due_date=None,
+    start_date=None, due_date=None, description="",
 ):
     task = Task(
         project=project,
         title=title,
+        description=description,
         status=status,
         assignee=assignee,
         start_date=start_date,
@@ -219,10 +220,11 @@ def create_project_task(
 
 def update_project_task(
     *, task, actor, title, status, assignee,
-    start_date=_UNSET, due_date=_UNSET,
+    start_date=_UNSET, due_date=_UNSET, description=_UNSET,
 ):
     original = {
         "title": task.title,
+        "description": task.description,
         "status": task.status,
         "assignee": task.assignee,
         "start_date": task.start_date,
@@ -231,6 +233,8 @@ def update_project_task(
     task.title = title
     task.status = status
     task.assignee = assignee
+    if description is not _UNSET:
+        task.description = description
     if start_date is not _UNSET:
         task.start_date = start_date
     if due_date is not _UNSET:

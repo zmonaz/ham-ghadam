@@ -86,7 +86,7 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .project-form .back-link { display: block; color: var(--accent-dark); }
 .project-form :is(.button, .back-link), .project-actions .button { min-block-size: 48px; font-size: .875rem; }
 .project-form :is(.form-field label, .field-error, .required-mark, .form-errors) { font-size: .875rem; line-height: 1.8; }
-.project-form textarea { line-height: 1.8; resize: vertical; }
+.form-stack textarea[dir="auto"] { line-height: 1.8; resize: vertical; }
 .form-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
 .form-stack label { margin-top: 4px; color: #4c5870; font-size: 12px; font-weight: 600; }
 .form-stack input, .form-stack textarea, .form-stack select { width: 100%; min-block-size: 48px; padding: 12px 13px; font-size: 1rem; color: var(--ink); background: #fbfcfe; border: 1px solid #748097; border-radius: 9px; }
@@ -255,6 +255,7 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .task-details-fields > div { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .task-details-fields dt { font-weight: 600; }
 .task-details-fields dd { margin: 0; }
+.task-description dd { flex-basis: 100%; min-inline-size: 0; line-height: 1.9; font-size: .9375rem; }
 .task-comment-section { margin-block-start: 24px; padding-block-start: 24px; border-block-start: 1px solid var(--line); }
 .task-comment-section h2 { margin: 0; font-size: 18px; }
 .task-comment-section .button { min-block-size: 48px; }

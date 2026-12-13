@@ -89,6 +89,15 @@ msgstr "فقط مالک و مدیران پروژه به گزینهٔ «ویرا�
 msgid "Task title"
 msgstr "عنوان کار"
 
+msgid "Task description"
+msgstr "توضیحات کار"
+
+msgid "No description has been added to this task."
+msgstr "برای این کار توضیحی ثبت نشده است."
+
+msgid "You can add a multiline description when creating or editing a task. Open the task to read it. To remove the description, clear the field and save your changes."
+msgstr "هنگام ساخت یا ویرایش کار می‌توانید توضیحات را در چند سطر بنویسید. برای خواندن توضیحات، صفحهٔ جزئیات کار را باز کنید. برای پاک کردن توضیحات، کادر آن را در فرم ویرایش خالی کنید و تغییرات را ذخیره کنید."
+
 msgid "Status"
 msgstr "وضعیت"
 

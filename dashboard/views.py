@@ -23,7 +23,7 @@ class ProjectListView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         open_tasks = Task.objects.filter(project__in=visible_projects(user)).exclude(status=Task.Status.DONE)
-        assigned_tasks = open_tasks.filter(assignee=user).select_related("project")
+        assigned_tasks = open_tasks.filter(assignee=user).select_related("project").defer("description")
         context.update(
             project_count=len(self.object_list),
             open_task_count=open_tasks.count(),

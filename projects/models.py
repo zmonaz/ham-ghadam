@@ -82,6 +82,7 @@ class Task(models.Model):
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
     title = models.CharField("عنوان تسک", max_length=200)
+    description = models.TextField(_("Task description"), blank=True)
     assignee = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -116,6 +117,13 @@ class Task(models.Model):
     def clean_fields(self, exclude=None):
         excluded = set(exclude or ())
         errors = {}
+        if "description" not in excluded:
+            if self.description is None:
+                self.description = ""
+            elif isinstance(self.description, str):
+                self.description = self.description.strip()
+            else:
+                errors["description"] = [ValidationError(_("Enter a valid description."), code="invalid")]
         for name in ("start_date", "due_date"):
             if name in excluded:
                 continue
