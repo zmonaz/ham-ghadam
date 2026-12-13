@@ -41,6 +41,7 @@
               <li>
                 <article class="kanban-task" id="task-{{ task.pk }}">
                   <h4 id="task-title-{{ task.pk }}"><a class="task-detail-link" href="{% url 'projects:task_detail' project.pk task.pk %}">{{ task.title }}</a></h4>
+                  <p class="task-priority" data-priority="{{ task.priority }}">{% translate "Priority" %}: {{ task.get_priority_display }}</p>
                   <p class="task-assignee">{% translate "Assignee" %}: {% if task.assignee %}<bdi>{{ task.assignee.username }}</bdi>{% else %}{% translate "Unassigned" %}{% endif %}</p>
                   {% include "projects/_task_dates.html" %}
                   <a class="task-edit" href="{% url 'projects:edit_task' project.pk task.pk %}">{% translate "Edit" %}<span class="visually-hidden"> {{ task.title }}</span></a>

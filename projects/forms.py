@@ -47,12 +47,23 @@ class TaskForm(forms.ModelForm):
         ).order_by("username")
         self.fields["assignee"].empty_label = _("Unassigned")
 
+        # Older forms omit priority. On edits, only explicit blanks clear optional fields.
+        if self.is_bound:
+            names = ("priority",)
+            if self.instance.pk:
+                names += ("description", "status", "assignee", "start_date", "due_date")
+            missing = [name for name in names if self.add_prefix(name) not in self.data]
+            if missing:
+                self.data = self.data.copy()
+                for name in missing:
+                    self.data[self.add_prefix(name)] = self[name].initial
+
     def clean_status(self):
         return self.cleaned_data["status"] or self.instance.status
 
     class Meta:
         model = Task
-        fields = ("title", "description", "status", "assignee", "start_date", "due_date")
+        fields = ("title", "description", "status", "priority", "assignee", "start_date", "due_date")
         labels = {
             "title": _("Task title"),
             "description": _("Description (optional)"),
@@ -60,6 +71,12 @@ class TaskForm(forms.ModelForm):
             "assignee": _("Assignee"),
         }
         widgets = {"description": forms.Textarea(attrs={"dir": "auto", "rows": 3})}
+        error_messages = {
+            "priority": {
+                "required": _("Select a valid task priority."),
+                "invalid_choice": _("Select a valid task priority."),
+            },
+        }
 
 
 class CommentForm(forms.ModelForm):

@@ -804,6 +804,121 @@ class TaskBoardTests(TestCase):
         )
 
 
+class TaskPriorityTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="priority-owner")
+        cls.member = User.objects.create_user(username="priority-member")
+        cls.project = Project.objects.create(title="Priorities", owner=cls.owner)
+        cls.membership = cls.project.memberships.create(user=cls.member)
+        cls.task = cls.project.tasks.create(
+            title="Design", description="Keep these notes", assignee=cls.member,
+            status=Task.Status.IN_PROGRESS, priority=Task.Priority.HIGH,
+            start_date=date(2026, 3, 21), due_date=date(2026, 3, 22),
+        )
+        cls.board_url = reverse("projects:detail", args=[cls.project.pk])
+        cls.create_url = reverse("projects:create_task", args=[cls.project.pk])
+        cls.edit_url = reverse("projects:edit_task", args=[cls.project.pk, cls.task.pk])
+
+    def setUp(self):
+        self.client.force_login(self.member)
+
+    def test_medium_default_and_omitted_priority_in_older_forms(self):
+        board = self.client.get(self.board_url)
+        self.assertContains(board, '<label for="id_priority">')
+        self.assertContains(board, f'<option value="MEDIUM" selected>{gettext("Medium")}</option>', html=True)
+        self.assertRedirects(self.client.post(self.create_url, {"title": "Legacy form"}), self.board_url)
+        created = self.project.tasks.get(title="Legacy form")
+        self.assertEqual(created.priority, Task.Priority.MEDIUM)
+        self.assertRedirects(self.client.post(self.edit_url, {"title": "Revised design"}), self.board_url)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.priority, Task.Priority.HIGH)
+        self.assertEqual(self.task.title, "Revised design")
+
+    def test_all_priorities_are_translated_on_cards_and_details_without_reordering(self):
+        self.assertNotEqual(gettext("Priority"), "Priority")
+        created = []
+        for value, label in [("LOW", "Low"), ("HIGH", "High"), ("MEDIUM", "Medium")]:
+            with self.subTest(priority=value):
+                self.assertNotEqual(gettext(label), label)
+                fields = {"title": f"Review {value}", "priority": value}
+                board = self.client.post(self.create_url, fields, follow=True)
+                self.assertRedirects(board, self.board_url)
+                task = self.project.tasks.get(title=fields["title"])
+                created.append(task)
+                self.assertEqual(task.priority, value)
+                card = board.content.decode().split(f'id="task-{task.pk}"', 1)[1].split("</article>", 1)[0]
+                self.assertIn(f'{gettext("Priority")}: {gettext(label)}', card)
+                detail = self.client.get(reverse("projects:task_detail", args=[self.project.pk, task.pk]))
+                self.assertContains(detail, f'<dt>{gettext("Priority")}</dt><dd>{gettext(label)}</dd>', html=True)
+        self.assertEqual(board.context["task_columns"][0]["tasks"], created)
+
+    def test_editing_priority_preserves_the_rest_of_the_task_and_quick_status_keeps_priority(self):
+        comment = self.task.comments.create(author=self.member, body="Keep this discussion")
+        original = self.project.tasks.values().get()
+        self.client.force_login(self.owner)
+        page = self.client.get(self.edit_url)
+        self.assertContains(page, f'<option value="HIGH" selected>{gettext("High")}</option>', html=True)
+        for priority in [Task.Priority.LOW, Task.Priority.MEDIUM, Task.Priority.HIGH]:
+            with self.subTest(priority=priority):
+                response = self.client.post(self.edit_url, {"title": self.task.title, "priority": priority})
+                self.assertRedirects(response, self.board_url)
+                self.assertEqual(self.project.tasks.values().get(), original | {"priority": priority})
+                self.assertEqual(self.task.comments.get(), comment)
+        response = self.client.post(
+            reverse("projects:update_task_status", args=[self.project.pk, self.task.pk]),
+            {"status": Task.Status.DONE, "priority": Task.Priority.LOW},
+        )
+        self.assertRedirects(response, self.board_url)
+        self.assertEqual(self.project.tasks.values().get(), original | {"status": Task.Status.DONE})
+
+    def test_invalid_priority_keeps_form_draft_and_saved_values(self):
+        original = self.project.tasks.values().get()
+        error = gettext("Select a valid task priority.")
+        self.assertNotEqual(error, "Select a valid task priority.")
+        for url, key in [(self.create_url, "task_form"), (self.edit_url, "form")]:
+            for value in ["URGENT", "", "high"]:
+                with self.subTest(url=url, priority=value):
+                    response = self.client.post(url, {
+                        "title": "Priority draft", "priority": value, "status": Task.Status.DONE,
+                        "assignee": "", "description": "Draft notes", "due_date": "1405/01/03",
+                    })
+                    self.assertEqual(response.context[key].errors, {"priority": [error]})
+                    self.assertContains(response, error)
+                    self.assertContains(response, 'aria-describedby="id_priority_error"')
+                    self.assertContains(response, 'id="id_priority_error"', count=1)
+                    self.assertContains(response, "Draft notes")
+                    self.assertEqual(self.project.tasks.values().get(), original)
+
+    def test_service_validates_priority_and_restores_the_task_after_rejection(self):
+        created = create_project_task(project=self.project, actor=self.owner, title="Default priority")
+        self.assertEqual(created.priority, Task.Priority.MEDIUM)
+        fields = {"task": self.task, "actor": self.member, "title": "Review", "status": Task.Status.TODO,
+                  "assignee": self.owner}
+        original = Task.objects.values().get(pk=self.task.pk)
+        for value in ["URGENT", "", None]:
+            with self.subTest(priority=value):
+                with self.assertRaises(ValidationError) as error:
+                    create_project_task(project=self.project, actor=self.owner, title="Rejected", priority=value)
+                self.assertIn("priority", error.exception.message_dict)
+                with self.assertRaises(ValidationError) as error:
+                    update_project_task(**fields, priority=value)
+                self.assertIn("priority", error.exception.message_dict)
+                self.assertEqual(self.task.priority, Task.Priority.HIGH)
+                self.assertEqual(Task.objects.values().get(pk=self.task.pk), original)
+        self.assertEqual(self.project.tasks.count(), 2)
+        update_project_task(**fields)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.priority, Task.Priority.HIGH)
+        self.membership.delete()
+        with self.assertRaises(PermissionDenied):
+            update_project_task(**fields, priority=Task.Priority.LOW)
+        self.assertEqual(self.task.priority, Task.Priority.HIGH)
+        self.assertEqual(self.client.post(self.edit_url, {"title": "Blocked", "priority": "LOW"}).status_code, 404)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.priority, Task.Priority.HIGH)
+
+
 class ProjectProgressTests(TestCase):
     @classmethod
     def setUpTestData(cls):

@@ -277,12 +277,7 @@ def add_comment(request, pk, task_pk):
 def edit_task(request, pk, task_pk):
     project = _get_project(request.user, pk)
     task = get_object_or_404(project.tasks.all(), pk=task_pk)
-    data = request.POST if request.method == "POST" else None
-    # Forms opened before the description field was added must preserve its value.
-    if data is not None and "description" not in data:
-        data = data.copy()
-        data["description"] = task.description
-    form = TaskForm(data, instance=task, project=project)
+    form = TaskForm(request.POST if request.method == "POST" else None, instance=task, project=project)
     if request.method == "POST" and form.is_valid():
         update_project_task(task=task, actor=request.user, **form.cleaned_data)
         messages.success(request, _("Task updated."))

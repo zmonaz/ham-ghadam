@@ -12,6 +12,7 @@
       <dd dir="auto">{% if task.description %}{{ task.description|linebreaksbr }}{% else %}{% translate "No description has been added to this task." %}{% endif %}</dd>
     </div>
     <div><dt>{% translate "Status" %}</dt><dd>{{ task.get_status_display }}</dd></div>
+    <div><dt>{% translate "Priority" %}</dt><dd>{{ task.get_priority_display }}</dd></div>
     <div><dt>{% translate "Assignee" %}</dt><dd>{% if task.assignee %}<bdi>{{ task.assignee.username }}</bdi>{% else %}{% translate "Unassigned" %}{% endif %}</dd></div>
   </dl>
   {% include "projects/_task_dates.html" %}

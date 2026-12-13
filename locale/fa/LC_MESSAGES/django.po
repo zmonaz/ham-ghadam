@@ -101,6 +101,24 @@ msgstr "هنگام ساخت یا ویرایش کار می‌توانید توض�
 msgid "Status"
 msgstr "وضعیت"
 
+msgid "Priority"
+msgstr "اولویت"
+
+msgid "Low"
+msgstr "کم"
+
+msgid "Medium"
+msgstr "متوسط"
+
+msgid "High"
+msgstr "زیاد"
+
+msgid "Select a valid task priority."
+msgstr "یکی از اولویت‌های کم، متوسط یا زیاد را انتخاب کنید."
+
+msgid "Choose Low, Medium or High when creating or editing a task. The default is Medium. Priority appears on the board card and in task details without changing the order of tasks."
+msgstr "هنگام ساخت یا ویرایش کار، اولویت «کم»، «متوسط» یا «زیاد» را انتخاب کنید. اولویت پیش‌فرض «متوسط» است. اولویت روی کارت و در جزئیات کار نمایش داده می‌شود و ترتیب کارها را تغییر نمی‌دهد."
+
 msgid "Assignee"
 msgstr "مسئول انجام"
 

@@ -240,6 +240,9 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .kanban-tasks { display: grid; gap: 10px; }
 .kanban-task { min-width: 0; padding: 13px; background: white; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
 .kanban-task h4 { margin: 0 0 10px; font-size: 14px; line-height: 1.8; }
+.task-priority { display: inline-block; max-inline-size: 100%; margin-block-end: 8px; padding: 3px 8px; border-radius: 6px; color: #4c5870; background: #eef1f6; font-size: .8125rem; font-weight: 600; line-height: 1.7; }
+.task-priority[data-priority="MEDIUM"] { color: var(--accent-dark); background: #efeeff; }
+.task-priority[data-priority="HIGH"] { color: #765019; background: #fff3d9; }
 .task-assignee { margin-block-end: 5px; color: #59657b; font-size: 12px; }
 .task-overdue { flex-basis: 100%; margin: 8px 0; padding: 6px 10px; color: #9f2834; background: #fdecef; border-inline-start: 3px solid currentColor; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .task-dates { flex-basis: 100%; display: grid; gap: 4px; margin: 8px 0; color: #59657b; font-size: 12px; }

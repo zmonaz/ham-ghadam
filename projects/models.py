@@ -80,6 +80,11 @@ class Task(models.Model):
         IN_PROGRESS = "IN_PROGRESS", "در حال انجام"
         DONE = "DONE", "تکمیل‌شده"
 
+    class Priority(models.TextChoices):
+        LOW = "LOW", _("Low")
+        MEDIUM = "MEDIUM", _("Medium")
+        HIGH = "HIGH", _("High")
+
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks")
     title = models.CharField("عنوان تسک", max_length=200)
     description = models.TextField(_("Task description"), blank=True)
@@ -95,6 +100,9 @@ class Task(models.Model):
         max_length=15,
         choices=Status.choices,
         default=Status.TODO,
+    )
+    priority = models.CharField(
+        _("Priority"), max_length=10, choices=Priority.choices, default=Priority.MEDIUM,
     )
     start_date = models.DateField(_("Start date"), null=True, blank=True)
     due_date = models.DateField(_("Due date"), null=True, blank=True)
