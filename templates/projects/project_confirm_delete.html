@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load i18n l10n %}
+{% block title %}{% translate "Delete project" %} | {{ project.title }}{% endblock %}
+{% block content %}
+<section class="content-card form-card project-form project-delete">
+  <h1 id="delete-heading">{% translate "Delete project?" %}</h1>
+  <p id="delete-target"><strong><bdi>{{ project.title }}</bdi></strong></p>
+  <p id="delete-effects">{% translate "All tasks, comments and memberships in this project will be deleted. Team members will keep their accounts and other projects." %}</p>
+  <p id="delete-warning" class="message error">{% translate "This action cannot be undone." %}</p>
+  <form method="post" action="{% url 'projects:delete' project.pk %}" class="form-stack" aria-labelledby="delete-heading delete-target">
+    {% csrf_token %}
+    <input type="hidden" name="project_id" value="{{ project.pk|unlocalize }}">
+    <a class="button button-outline" href="{% url 'projects:detail' project.pk %}">{% translate "Cancel" %}</a>
+    <button class="button button-danger" type="submit" name="confirm" value="delete" aria-describedby="delete-target delete-effects delete-warning">
+      {% translate "Permanently delete project" %}
+    </button>
+  </form>
+</section>
+{% endblock %}

@@ -14,6 +14,9 @@
       <a class="button button-outline" href="{% url 'projects:edit' project.pk %}">{% translate "Edit project" %}</a>
     {% endif %}
     <a class="button button-outline" href="{% url 'projects:gantt' project.pk %}">{% translate "View Gantt schedule" %}</a>
+    {% if can_delete_project %}
+      <a class="button button-quiet project-delete-link" href="{% url 'projects:delete' project.pk %}">{% translate "Delete project" %}</a>
+    {% endif %}
   </div>
 </section>
 <div class="task-layout">

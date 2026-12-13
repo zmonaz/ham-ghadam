@@ -21,7 +21,9 @@ from .services import (
     build_gantt_data,
     change_task_status,
     create_project_task,
+    create_project_with_owner,
     create_task_comment,
+    delete_project,
     update_project,
     update_project_task,
 )
@@ -310,6 +312,169 @@ class ProjectEditTests(TestCase):
                 if url in [self.board_url, reverse("dashboard:index")]:
                     self.assertContains(response, "<br>&lt;/textarea&gt;&lt;b&gt;Details&lt;/b&gt;<br>")
         self.assertContains(self.client.get(self.board_url), "D" * 500)
+
+
+class ProjectDeleteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="delete-owner")
+        cls.admin = User.objects.create_user(username="delete-admin")
+        cls.member = User.objects.create_user(username="delete-member")
+        cls.outsider = User.objects.create_user(username="delete-outsider")
+        cls.project = create_project_with_owner(
+            owner=cls.owner, title="Archive project", description="Private project details",
+        )
+        cls.admin_membership = cls.project.memberships.create(user=cls.admin, role=ProjectMember.Role.ADMIN)
+        cls.project.memberships.create(user=cls.member)
+        cls.task = cls.project.tasks.create(
+            title="Project task", assignee=cls.member,
+            start_date=date(2026, 3, 20), due_date=date(2026, 3, 21),
+        )
+        cls.task.comments.create(author=cls.admin, body="Project discussion")
+        cls.board_url = reverse("projects:detail", args=[cls.project.pk])
+        cls.url = reverse("projects:delete", args=[cls.project.pk])
+        cls.confirmation = {"project_id": cls.project.pk, "confirm": "delete"}
+
+    def project_data(self):
+        return {
+            model: list(model.objects.order_by("pk").values())
+            for model in [Project, ProjectMember, Task, Comment]
+        }
+
+    def test_owner_can_review_the_effects_and_cancel_without_changes(self):
+        self.client.force_login(self.owner)
+        title = (gettext("Project title") + ' <em>API & "Demo"</em> ').ljust(150, "W")
+        Project.objects.filter(pk=self.project.pk).update(title=title)
+        before = self.project_data()
+        self.assertContains(self.client.get(self.board_url), f'href="{self.url}"')
+        page = self.client.get(self.url, self.confirmation)
+        self.assertContains(page, f'<bdi>{escape(title)}</bdi>', html=True)
+        self.assertNotContains(page, title)
+        for label in [
+            "Delete project?", "This action cannot be undone.", "Permanently delete project",
+            "All tasks, comments and memberships in this project will be deleted. "
+            "Team members will keep their accounts and other projects.",
+        ]:
+            self.assertNotEqual(gettext(label), label)
+            self.assertContains(page, gettext(label))
+        self.assertContains(page, f'method="post" action="{self.url}"')
+        self.assertContains(page, f'name="project_id" value="{self.project.pk}"')
+        self.assertContains(page, 'name="confirm" value="delete"')
+        self.assertContains(
+            page, f'<a class="button button-outline" href="{self.board_url}">{gettext("Cancel")}</a>',
+            html=True,
+        )
+        self.assertEqual(self.client.head(self.url).status_code, 200)
+        self.assertEqual(self.client.delete(self.url).status_code, 405)
+        self.assertContains(self.client.get(self.board_url), self.task.title)
+        self.assertEqual(self.project_data(), before)
+
+    def test_confirmed_post_requires_csrf_and_removes_only_this_projects_data(self):
+        other = create_project_with_owner(owner=self.owner, title="Keep this project", description="")
+        other.memberships.create(user=self.member)
+        other_task = other.tasks.create(title="Keep this task", assignee=self.member, due_date=self.task.due_date)
+        other_task.comments.create(author=self.member, body="Keep this comment")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        page = client.get(self.url)
+        self.assertContains(page, 'name="csrfmiddlewaretoken"')
+        before = self.project_data()
+        users = set(User.objects.values_list("pk", flat=True))
+        for extra in [{}, {"csrfmiddlewaretoken": "invalid"}]:
+            self.assertEqual(client.post(self.url, self.confirmation | extra).status_code, 403)
+        self.assertEqual(self.project_data(), before)
+
+        fields = self.confirmation | {
+            "csrfmiddlewaretoken": str(page.context["csrf_token"]),
+            "pk": other.pk, "project": other.pk, "task_id": other_task.pk, "owner": self.member.pk,
+        }
+        response = client.post(self.url, fields, follow=True)
+        self.assertRedirects(response, reverse("dashboard:index"))
+        self.assertNotEqual(gettext("Project deleted."), "Project deleted.")
+        self.assertContains(response, gettext("Project deleted."))
+        self.assertNotContains(response, self.project.title)
+        self.assertContains(response, other.title)
+        self.assertEqual(response.context["project_count"], 1)
+        self.assertEqual(client.post(self.url, fields).status_code, 404)
+        self.assertEqual(set(User.objects.values_list("pk", flat=True)), users)
+        for model, key, value in [
+            (Project, "id", other.pk), (ProjectMember, "project_id", other.pk),
+            (Task, "project_id", other.pk), (Comment, "task_id", other_task.pk),
+        ]:
+            expected = [row for row in before[model] if row[key] == value]
+            self.assertEqual(list(model.objects.order_by("pk").values()), expected)
+        client.force_login(self.member)
+        dashboard = client.get(reverse("dashboard:index"))
+        self.assertContains(dashboard, other_task.title)
+        self.assertNotContains(dashboard, self.task.title)
+        for url in [self.board_url, reverse("projects:gantt", args=[self.project.pk]),
+                    reverse("projects:task_detail", args=[self.project.pk, self.task.pk])]:
+            self.assertEqual(client.get(url).status_code, 404)
+
+    def test_incomplete_or_mismatched_confirmation_cannot_delete_either_owned_project(self):
+        self.client.force_login(self.owner)
+        other = Project.objects.create(title="Also mine", owner=self.owner)
+        before = self.project_data()
+        for extra in [{}, {"confirm": "cancel"}, {"confirm": ["cancel", "delete"]}]:
+            response = self.client.post(self.url, {"project_id": self.project.pk} | extra)
+            self.assertContains(response, gettext("Deletion was not confirmed. The project was kept."))
+        for posted in [None, other.pk, [other.pk, self.project.pk]]:
+            data = {"confirm": "delete"}
+            if posted is not None:
+                data["project_id"] = posted
+            self.assertEqual(self.client.post(self.url, data).status_code, 404)
+        other_url = reverse("projects:delete", args=[other.pk])
+        self.assertEqual(self.client.post(other_url, self.confirmation).status_code, 404)
+        self.assertEqual(self.project_data(), before)
+
+    def test_admin_and_member_cannot_open_or_confirm_deletion(self):
+        before = self.project_data()
+        for actor in [self.admin, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                board = self.client.get(self.board_url)
+                self.assertNotContains(board, f'href="{self.url}"')
+                if actor == self.admin:
+                    self.assertContains(board, reverse("projects:edit", args=[self.project.pk]))
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+                forged = self.confirmation | {"owner_id": actor.pk, "actor": self.owner.pk}
+                self.assertEqual(self.client.post(self.url, forged).status_code, 403)
+        self.assertEqual(self.project_data(), before)
+
+    def test_guest_nonmember_and_removed_admin_cannot_access_deletion(self):
+        self.admin_membership.delete()
+        before = self.project_data()
+        for response in [self.client.get(self.url), self.client.post(self.url, self.confirmation)]:
+            self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.url}')
+        for actor in [self.admin, self.outsider]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                for response in [self.client.get(self.url), self.client.post(self.url, self.confirmation)]:
+                    self.assertNotContains(response, self.project.title, status_code=404)
+        self.assertEqual(self.project_data(), before)
+
+    def test_service_requires_the_current_owner_even_with_a_stale_instance(self):
+        before = self.project_data()
+        for actor in [self.admin, self.member, self.outsider, AnonymousUser()]:
+            with self.subTest(actor=actor), self.assertRaises(PermissionDenied):
+                delete_project(project=self.project, actor=actor)
+        self.assertEqual(self.project_data(), before)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        Project.objects.filter(pk=self.project.pk).update(owner=self.admin)
+        with self.assertRaises(PermissionDenied):
+            delete_project(project=self.project, actor=self.owner)
+        self.assertEqual(self.client.post(self.url, self.confirmation).status_code, 403)
+        self.assertTrue(self.task.comments.exists())
+
+    def test_owner_without_a_membership_can_delete_an_empty_project(self):
+        empty = Project.objects.create(title="Empty project", owner=self.owner)
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("projects:delete", args=[empty.pk]), {
+            "project_id": empty.pk, "confirm": "delete",
+        })
+        self.assertRedirects(response, reverse("dashboard:index"))
+        self.assertEqual(Project.objects.get(), self.project)
 
 
 class TaskBoardTests(TestCase):

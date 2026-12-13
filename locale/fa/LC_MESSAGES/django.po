@@ -50,6 +50,33 @@ msgstr "فقط مالک یا مدیر پروژه می‌تواند این کار
 msgid "Project updated."
 msgstr "تغییرات پروژه ذخیره شد."
 
+msgid "Delete project"
+msgstr "حذف پروژه"
+
+msgid "Delete project?"
+msgstr "پروژه حذف شود؟"
+
+msgid "Only the project owner can delete this project."
+msgstr "فقط مالک پروژه می‌تواند آن را حذف کند."
+
+msgid "All tasks, comments and memberships in this project will be deleted. Team members will keep their accounts and other projects."
+msgstr "همهٔ کارها و نظرات این پروژه حذف می‌شوند و عضویت افراد در آن پایان می‌یابد. حساب کاربری اعضا و پروژه‌های دیگرشان باقی می‌مانند."
+
+msgid "This action cannot be undone."
+msgstr "پس از حذف، امکان بازیابی پروژه وجود ندارد."
+
+msgid "Permanently delete project"
+msgstr "حذف دائمی پروژه"
+
+msgid "Project deleted."
+msgstr "پروژه حذف شد."
+
+msgid "Deletion was not confirmed. The project was kept."
+msgstr "حذف پروژه را تأیید نکردید. پروژه همچنان در دسترس است."
+
+msgid "Only the owner can open Delete project on the board. Check the project name before confirming. Deletion permanently removes its tasks, comments and memberships. Select Cancel to return without deleting anything."
+msgstr "فقط مالک پروژه گزینهٔ «حذف پروژه» را در بالای تابلو می‌بیند. پیش از تأیید، نام پروژه را بررسی کنید. با حذف دائمی پروژه، همهٔ کارها، نظرات و عضویت‌های آن حذف می‌شوند. با «انصراف» بدون حذف به تابلو برمی‌گردید."
+
 msgid "No description has been added to this project."
 msgstr "برای این پروژه توضیحی ثبت نشده است."
 

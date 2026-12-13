@@ -135,6 +135,15 @@ def require_project_admin(project, user):
         raise PermissionDenied(_("Only the project owner or an administrator can do this."))
 
 
+def is_project_owner(project, user):
+    return user.is_authenticated and project.owner_id == user.pk
+
+
+def require_project_owner(project, user):
+    if project is None or not is_project_owner(project, user):
+        raise PermissionDenied(_("Only the project owner can delete this project."))
+
+
 def update_project(*, project, actor, title, description=None):
     """Leave an omitted description untouched and clear it on an explicit empty string."""
     require_project_admin(project, actor)
@@ -156,6 +165,14 @@ def update_project(*, project, actor, title, description=None):
         raise
     project.save(update_fields=fields)
     return project
+
+
+@transaction.atomic
+def delete_project(*, project, actor):
+    # Check the current owner inside the transaction before cascading to related rows.
+    current = visible_projects(actor).select_for_update().filter(pk=project.pk).first()
+    require_project_owner(current, actor)
+    current.delete()
 
 
 def add_project_member(*, project, actor, username, role=ProjectMember.Role.MEMBER):

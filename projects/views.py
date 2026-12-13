@@ -22,9 +22,12 @@ from .services import (
     create_project_task,
     create_project_with_owner,
     create_task_comment,
+    delete_project,
     is_project_admin,
+    is_project_owner,
     remove_project_member,
     require_project_admin,
+    require_project_owner,
     update_project,
     update_project_task,
     visible_projects,
@@ -61,6 +64,7 @@ def _project_context(project, user, task_form=None):
         "memberships": project.memberships.select_related("user"),
         "can_manage_members": is_admin,
         "can_edit_project": is_admin,
+        "can_delete_project": is_project_owner(project, user),
     }
 
 
@@ -108,6 +112,23 @@ def edit_project(request, pk):
             messages.success(request, _("Project updated."))
             return redirect("projects:detail", pk=project.pk)
     return render(request, "projects/project_form.html", {"form": form, "project": project})
+
+
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+@never_cache
+def project_delete(request, pk):
+    project = _get_project(request.user, pk)
+    require_project_owner(project, request.user)
+    if request.method == "POST":
+        if request.POST.getlist("project_id") != [str(project.pk)]:
+            raise Http404
+        if request.POST.getlist("confirm") == ["delete"]:
+            delete_project(project=project, actor=request.user)
+            messages.success(request, _("Project deleted."))
+            return redirect("dashboard:index")
+        messages.error(request, _("Deletion was not confirmed. The project was kept."))
+    return render(request, "projects/project_confirm_delete.html", {"project": project})
 
 
 @login_required

@@ -128,6 +128,11 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .project-detail-heading > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .project-detail-heading p { max-inline-size: 70ch; margin: 5px 0 0; color: #4c5870; font-size: .9375rem; line-height: 1.9; }
 .project-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.project-delete-link { color: #9f2834; }
+.project-delete-link:hover { background: #fdecef; }
+.project-delete p { font-size: 1rem; line-height: 1.9; }
+.button-danger { background: #9f2834; color: white; }
+.button-danger:hover { background: #821c27; }
 .gantt-data-link { display: inline-flex; align-items: center; min-block-size: 44px; font-size: .875rem; }
 .back-link.gantt-data-link { color: var(--accent-dark); }
 .gantt-page { overflow-wrap: anywhere; }
