@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back-link" href="{% url 'projects:detail' project.pk %}">{% translate "Back to project" %}</a>
 <article class="content-card narrow task-detail-card">
-  <span class="eyebrow">{{ project.title }}</span>
+  <bdi class="eyebrow">{{ project.title }}</bdi>
   <h1>{{ task.title }}</h1>
   <dl class="task-details-fields">
     <div><dt>{% translate "Status" %}</dt><dd>{{ task.get_status_display }}</dd></div>

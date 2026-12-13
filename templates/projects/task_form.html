@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back-link" href="{% url 'projects:detail' project.pk %}">{% translate "Back to project" %}</a>
 <section class="content-card form-card">
-  <span class="eyebrow">{{ project.title }}</span>
+  <bdi class="eyebrow">{{ project.title }}</bdi>
   <h1 id="edit-task-heading">{% translate "Edit task" %}</h1>
   <form method="post" action="{% url 'projects:edit_task' project.pk task.pk %}" class="form-stack" aria-labelledby="edit-task-heading">
     {% csrf_token %}

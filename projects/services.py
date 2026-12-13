@@ -132,7 +132,30 @@ def is_project_admin(project, user):
 
 def require_project_admin(project, user):
     if not is_project_admin(project, user):
-        raise PermissionDenied("فقط مدیر پروژه می‌تواند اعضا را مدیریت کند.")
+        raise PermissionDenied(_("Only the project owner or an administrator can do this."))
+
+
+def update_project(*, project, actor, title, description=None):
+    """Leave an omitted description untouched and clear it on an explicit empty string."""
+    require_project_admin(project, actor)
+    if not isinstance(title, str):
+        raise ValidationError({"title": _("Enter a project title.")})
+    if description is not None and not isinstance(description, str):
+        raise ValidationError({"description": _("Enter a valid description.")})
+
+    original = project.title, project.description
+    project.title = title.strip()
+    fields = ["title"]
+    if description is not None:
+        project.description = description.strip()
+        fields.append("description")
+    try:
+        project.full_clean(exclude=["owner"])
+    except ValidationError:
+        project.title, project.description = original
+        raise
+    project.save(update_fields=fields)
+    return project
 
 
 def add_project_member(*, project, actor, username, role=ProjectMember.Role.MEMBER):

@@ -4,6 +4,61 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Project"
+msgstr "پروژه"
+
+msgid "New project"
+msgstr "پروژهٔ جدید"
+
+msgid "Back to dashboard"
+msgstr "بازگشت به داشبورد"
+
+msgid "New workspace"
+msgstr "فضای کاری تازه"
+
+msgid "Create project"
+msgstr "ساخت پروژه"
+
+msgid "Edit project"
+msgstr "ویرایش پروژه"
+
+msgid "Project title"
+msgstr "عنوان پروژه"
+
+msgid "Description (optional)"
+msgstr "توضیحات (اختیاری)"
+
+msgid "For example: Website design"
+msgstr "مثلاً طراحی وب‌سایت"
+
+msgid "Briefly describe the project goal"
+msgstr "هدف پروژه را کوتاه توضیح دهید"
+
+msgid "Enter a project title."
+msgstr "عنوان پروژه را وارد کنید."
+
+#, python-format
+msgid "Use at most %(limit_value)d characters for the project title."
+msgstr "عنوان پروژه باید حداکثر %(limit_value)d نویسه داشته باشد."
+
+msgid "Enter a valid description."
+msgstr "توضیحات معتبری وارد کنید."
+
+msgid "Only the project owner or an administrator can do this."
+msgstr "فقط مالک یا مدیر پروژه می‌تواند این کار را انجام دهد."
+
+msgid "Project updated."
+msgstr "تغییرات پروژه ذخیره شد."
+
+msgid "No description has been added to this project."
+msgstr "برای این پروژه توضیحی ثبت نشده است."
+
+msgid "Start a new project from the dashboard. Enter a title and an optional description."
+msgstr "در داشبورد، «پروژهٔ جدید» را انتخاب کنید و عنوان پروژه را بنویسید. وارد کردن توضیحات اختیاری است."
+
+msgid "Only the owner and project admins can edit the project from its board. Change the title or description, then select Save changes. Leave the description blank to clear it. Cancel returns to the board without saving."
+msgstr "فقط مالک و مدیران پروژه به گزینهٔ «ویرایش پروژه» در بالای تابلو دسترسی دارند. عنوان یا توضیحات را تغییر دهید و «ذخیره تغییرات» را بزنید. برای پاک کردن توضیحات، کادر آن را خالی بگذارید. با «انصراف» بدون ذخیره به تابلو برمی‌گردید."
+
 msgid "Task title"
 msgstr "عنوان کار"
 

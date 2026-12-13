@@ -22,6 +22,7 @@ from .services import (
     change_task_status,
     create_project_task,
     create_task_comment,
+    update_project,
     update_project_task,
 )
 
@@ -32,13 +33,19 @@ class ProjectWorkflowTests(TestCase):
         self.client.force_login(self.user)
 
     def test_user_can_create_project_and_add_task(self):
+        create_url = reverse("projects:create")
+        form_page = self.client.get(create_url)
+        self.assertContains(form_page, f'action="{create_url}"')
+        self.assertContains(form_page, gettext("Create project"))
+        self.assertNotContains(form_page, 'name="project_id"')
         response = self.client.post(
-            reverse("projects:create"),
+            create_url,
             {"title": "پروژه آزمایشی", "description": "شرح کوتاه"},
         )
 
         project = Project.objects.get(title="پروژه آزمایشی")
         self.assertEqual(project.owner, self.user)
+        self.assertEqual(project.memberships.get(user=self.user).role, ProjectMember.Role.ADMIN)
         self.assertRedirects(response, reverse("projects:detail", args=[project.pk]))
 
         response = self.client.post(
@@ -93,6 +100,216 @@ class ProjectWorkflowTests(TestCase):
 
         self.assertRedirects(response, reverse("projects:detail", args=[project.pk]))
         self.assertFalse(project.memberships.filter(user=outsider).exists())
+
+
+class ProjectEditTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="edit-owner")
+        cls.admin = User.objects.create_user(username="edit-admin")
+        cls.member = User.objects.create_user(username="edit-member")
+        cls.outsider = User.objects.create_user(username="edit-outsider")
+        cls.project = Project.objects.create(
+            owner=cls.owner, title="OriginalProject", description="First line\nSecond line",
+        )
+        cls.admin_membership = cls.project.memberships.create(user=cls.admin, role=ProjectMember.Role.ADMIN)
+        cls.project.memberships.create(user=cls.member)
+        cls.board_url = reverse("projects:detail", args=[cls.project.pk])
+        cls.edit_url = reverse("projects:edit", args=[cls.project.pk])
+
+    def test_owner_and_admin_get_current_values_and_can_cancel_without_saving(self):
+        original = Project.objects.values().get()
+        for actor in [self.owner, self.admin]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                self.assertContains(self.client.get(self.board_url), f'href="{self.edit_url}"')
+                response = self.client.get(self.edit_url, {"title": "Ignored", "description": ""})
+                self.assertContains(response, gettext("Edit project"))
+                self.assertContains(response, f'action="{self.edit_url}"')
+                self.assertContains(response, f'name="project_id" value="{self.project.pk}"')
+                self.assertContains(response, 'name="csrfmiddlewaretoken"')
+                form = response.context["form"]
+                self.assertFalse(form.is_bound)
+                self.assertEqual(tuple(form.fields), ("title", "description"))
+                for field in form:
+                    self.assertContains(response, f'<label for="{field.id_for_label}">')
+                    self.assertEqual(field.value(), original[field.name])
+                self.assertContains(
+                    response, f'<a class="button button-quiet" href="{self.board_url}">{gettext("Cancel")}</a>',
+                    html=True,
+                )
+                self.assertContains(self.client.get(self.board_url), original["title"])
+                self.assertEqual(Project.objects.values().get(), original)
+
+    def test_admin_can_update_only_project_text_without_changing_related_data(self):
+        self.client.force_login(self.admin)
+        other = Project.objects.create(title="Another editable project", owner=self.admin)
+        task = self.project.tasks.create(
+            title="Review", assignee=self.member, status=Task.Status.IN_PROGRESS,
+            start_date=date(2026, 3, 20), due_date=date(2026, 3, 21),
+        )
+        task.comments.create(author=self.member, body="Keep this discussion")
+        self.project.tasks.create(title="Finished", status=Task.Status.DONE)
+        related = [ProjectMember, Task, Comment]
+        before = [list(model.objects.order_by("pk").values()) for model in related]
+        projects = {row["id"]: row for row in Project.objects.values()}
+        response = self.client.post(self.edit_url, {
+            "title": "  Updated  ", "description": "  New details\nNext step  ",
+            "project_id": self.project.pk, "id": other.pk, "pk": other.pk, "project": other.pk,
+            "owner": self.outsider.pk, "owner_id": self.outsider.pk, "members": [self.outsider.pk],
+            "role": ProjectMember.Role.MEMBER, "memberships": [], "created_at": "2000-01-01",
+            "tasks": [], "status": Task.Status.DONE, "assignee": self.outsider.pk,
+            "start_date": "", "due_date": "", "progress_percentage": 100,
+        }, follow=True)
+        self.assertRedirects(response, self.board_url)
+        self.assertNotEqual(gettext("Project updated."), "Project updated.")
+        self.assertContains(response, gettext("Project updated."))
+        self.assertContains(response, "New details<br>Next step")
+        self.assertEqual(response.context["progress_percentage"], 50)
+        projects[self.project.pk].update(title="Updated", description="New details\nNext step")
+        self.assertEqual({row["id"]: row for row in Project.objects.values()}, projects)
+        self.assertEqual([list(model.objects.order_by("pk").values()) for model in related], before)
+
+    def test_owner_can_rename_with_csrf_and_explicitly_clear_the_description(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        client.get(self.edit_url)
+        fields = {"title": "Renamed", "project_id": self.project.pk}
+        self.assertEqual(client.post(self.edit_url, fields).status_code, 403)
+        self.assertEqual(client.post(self.edit_url, fields | {"csrfmiddlewaretoken": "bad"}).status_code, 403)
+        self.assertEqual(Project.objects.get().title, self.project.title)
+        fields["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
+        self.assertRedirects(client.post(self.edit_url, fields), self.board_url)
+        renamed = Project.objects.get()
+        self.assertEqual((renamed.title, renamed.description), ("Renamed", self.project.description))
+        response = client.post(self.edit_url, fields | {"description": ""}, follow=True)
+        self.assertRedirects(response, self.board_url)
+        self.assertContains(response, gettext("No description has been added to this project."))
+        self.project.refresh_from_db()
+        self.assertEqual((self.project.title, self.project.description), ("Renamed", ""))
+
+    def test_invalid_title_preserves_saved_data_and_allows_correction(self):
+        self.client.force_login(self.admin)
+        original = Project.objects.values().get()
+        draft = "Revised <details>\nKeep this line"
+        for title in [None, "", " \t\u2003\u00a0 ", "W" * 151]:
+            with self.subTest(title=title):
+                fields = {"title": title, "description": draft} if title is not None else {}
+                response = self.client.post(self.edit_url, fields)
+                self.assertEqual(response.status_code, 200)
+                form = response.context["form"]
+                self.assertTrue(form.has_error("title", "max_length" if title and title.strip() else "required"))
+                self.assertContains(response, form.errors["title"][0])
+                self.assertContains(response, 'aria-invalid="true"')
+                self.assertContains(response, 'aria-describedby="id_title_error"')
+                self.assertContains(response, 'id="id_title_error"', count=1)
+                self.assertNotContains(response, gettext("Project updated."))
+                if fields:
+                    self.assertContains(response, escape(draft))
+                    self.assertEqual(form["title"].value(), title)
+                else:
+                    self.assertEqual(form["description"].value(), original["description"])
+                self.assertEqual(Project.objects.values().get(), original)
+        response = self.client.post(self.edit_url, {"title": "Corrected", "description": draft})
+        self.assertRedirects(response, self.board_url)
+        self.assertEqual(Project.objects.get().description, draft)
+
+    def test_member_cannot_edit_even_with_admin_rights_on_another_project(self):
+        other = Project.objects.create(title="My own project", owner=self.member)
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(self.board_url), f'href="{self.edit_url}"')
+        self.assertEqual(self.client.get(self.edit_url).status_code, 403)
+        for fields in [
+            {}, {"title": "Blocked"},
+            {"title": "Blocked", "role": ProjectMember.Role.ADMIN, "project_id": other.pk},
+        ]:
+            self.assertEqual(self.client.post(self.edit_url, fields).status_code, 403)
+        self.assertEqual(Project.objects.get(pk=self.project.pk).title, self.project.title)
+
+    def test_guest_outsider_and_removed_admin_cannot_read_or_submit_the_form(self):
+        fields = {"title": "Blocked", "description": ""}
+        for response in [self.client.get(self.edit_url), self.client.post(self.edit_url, fields)]:
+            self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.edit_url}')
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.edit_url).status_code, 200)
+        self.admin_membership.delete()
+        self.project.tasks.create(title="Old assignment", assignee=self.outsider)
+        for actor in [self.admin, self.outsider]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                for response in [self.client.get(self.edit_url), self.client.post(self.edit_url, fields)]:
+                    self.assertNotContains(response, self.project.title, status_code=404)
+                    self.assertNotContains(response, 'name="description"', status_code=404)
+        saved = Project.objects.get()
+        self.assertEqual((saved.title, saved.description), (self.project.title, self.project.description))
+
+    def test_mismatched_form_and_url_ids_cannot_move_an_edit_between_projects(self):
+        self.client.force_login(self.owner)
+        other = Project.objects.create(title="Also editable", owner=self.owner)
+        private = Project.objects.create(title="Private", owner=self.outsider)
+        before = list(Project.objects.order_by("pk").values())
+        for target, posted in [
+            (self.project.pk, other.pk), (other.pk, self.project.pk),
+            (self.project.pk, [other.pk, self.project.pk]),
+            (private.pk, self.project.pk), (private.pk + 1, self.project.pk),
+        ]:
+            with self.subTest(target=target, posted=posted):
+                response = self.client.post(reverse("projects:edit", args=[target]), {
+                    "project_id": posted, "title": "Wrong project", "description": "Wrong details",
+                })
+                self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.put(self.edit_url, "title=Blocked").status_code, 405)
+        self.assertEqual(list(Project.objects.order_by("pk").values()), before)
+
+    def test_service_checks_current_admin_role_and_validates_before_saving(self):
+        original = Project.objects.values().get()
+        self.admin_membership.delete()
+        for actor in [self.member, self.admin, self.outsider, AnonymousUser()]:
+            with self.subTest(actor=actor), self.assertRaises(PermissionDenied):
+                update_project(project=self.project, actor=actor, title="Blocked", description="")
+        with self.assertRaises(ValidationError) as error:
+            update_project(project=self.project, actor=self.owner, title="Rejected", description=[])
+        self.assertIn("description", error.exception.message_dict)
+        for title in [None, 123, "", " \n\u2003", "W" * 151]:
+            with self.subTest(title=title):
+                with self.assertRaises(ValidationError) as error:
+                    update_project(project=self.project, actor=self.owner, title=title, description="Rejected")
+                self.assertIn("title", error.exception.message_dict)
+                self.assertEqual(self.project.title, original["title"])
+                self.assertEqual(self.project.description, original["description"])
+        self.assertEqual(Project.objects.values().get(), original)
+        update_project(project=self.project, actor=self.owner, title="  Revised  ")
+        saved = Project.objects.get()
+        self.assertEqual((saved.title, saved.description), ("Revised", original["description"]))
+
+    def test_long_mixed_text_is_escaped_and_the_new_title_reaches_every_project_view(self):
+        task = self.project.tasks.create(title="Assigned", assignee=self.member)
+        title = (gettext("Project title") + ' <em>Release & "API"</em> ').ljust(150, "W")
+        description = gettext("Project tasks") + "\n</textarea><b>Details</b>\n" + "D" * 500
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.post(self.edit_url, {
+            "title": title, "description": description,
+        }), self.board_url)
+        form = self.client.get(self.edit_url)
+        self.assertContains(form, f'value="{escape(title)}"')
+        self.assertContains(form, escape(description))
+        self.client.force_login(self.member)
+        for url in [
+            self.board_url, reverse("dashboard:index"),
+            reverse("projects:task_detail", args=[self.project.pk, task.pk]),
+            reverse("projects:edit_task", args=[self.project.pk, task.pk]),
+            reverse("projects:gantt", args=[self.project.pk]),
+            reverse("projects:gantt_print", args=[self.project.pk]),
+        ]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, escape(title))
+                self.assertNotContains(response, self.project.title)
+                self.assertNotContains(response, "<em>Release")
+                self.assertNotContains(response, "<b>Details</b>")
+                if url in [self.board_url, reverse("dashboard:index")]:
+                    self.assertContains(response, "<br>&lt;/textarea&gt;&lt;b&gt;Details&lt;/b&gt;<br>")
+        self.assertContains(self.client.get(self.board_url), "D" * 500)
 
 
 class TaskBoardTests(TestCase):
@@ -1995,8 +2212,14 @@ class GanttPDFTests(GanttTestCase):
             return [page.get_textpage().get_text_bounded() for page in document]
 
     def test_chart_and_print_layout_link_to_a_real_multipage_pdf(self):
-        self.project.title = 'Launch / "Demo" & ' + gettext("Project tasks")
-        self.project.save(update_fields=["title"])
+        old_title = self.project.title
+        title = 'RenamedLaunch / "Demo" & ' + gettext("Project tasks")
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("projects:edit", args=[self.project.pk]), {"title": title})
+        self.assertRedirects(response, self.board_url)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.title, title)
+        self.client.force_login(self.member)
         start = date(2026, 3, 19)
         self.project.tasks.create(
             title=gettext("Task title") + " / API v2", start_date=start, due_date=date(2026, 6, 22),
@@ -2014,6 +2237,8 @@ class GanttPDFTests(GanttTestCase):
         response = self.client.get(self.pdf_url)
         pages = self.read_pdf(response)
         self.assertGreater(len(pages), 1)
+        self.assertIn("RenamedLaunch", pages[0])
+        self.assertNotIn(old_title, "\n".join(pages))
         self.assertIn(digits.en_to_fa("1404/12/28"), pages[0])
         self.assertIn(digits.en_to_fa("1405/04/01"), pages[-1])
         self.assertEqual(response["Content-Disposition"], f'attachment; filename="gantt-{self.project.pk}.pdf"')

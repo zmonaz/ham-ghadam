@@ -13,11 +13,23 @@ class ProjectForm(forms.ModelForm):
     class Meta:
         model = Project
         fields = ("title", "description")
+        labels = {
+            "title": _("Project title"),
+            "description": _("Description (optional)"),
+        }
+        error_messages = {
+            "title": {
+                "required": _("Enter a project title."),
+                "max_length": _("Use at most %(limit_value)d characters for the project title."),
+            },
+        }
         widgets = {
-            "title": forms.TextInput(attrs={"placeholder": "مثلاً: طراحی وب‌سایت"}),
-            "description": forms.Textarea(
-                attrs={"rows": 3, "placeholder": "هدف پروژه را کوتاه توضیح دهید"}
-            ),
+            "title": forms.TextInput(attrs={
+                "dir": "auto", "placeholder": _("For example: Website design"),
+            }),
+            "description": forms.Textarea(attrs={
+                "dir": "auto", "rows": 3, "placeholder": _("Briefly describe the project goal"),
+            }),
         }
 
 

@@ -16,9 +16,9 @@
   <div class="project-grid">
     {% for project in projects %}
       <a class="project-card" href="{% url 'projects:detail' project.pk %}">
-        <span class="project-mark">{{ project.title|first|upper }}</span>
-        <h3>{{ project.title }}</h3>
-        <p>{{ project.description|default:"برای این پروژه توضیحی ثبت نشده است."|truncatechars:105 }}</p>
+        <span class="project-mark" aria-hidden="true">{{ project.title|first|upper }}</span>
+        <h3><bdi>{{ project.title }}</bdi></h3>
+        <p dir="auto">{% if project.description %}{{ project.description|truncatechars:105|linebreaksbr }}{% else %}{% translate "No description has been added to this project." %}{% endif %}</p>
         <div class="project-meta"><span>{{ project.task_count }} کار</span><span>{{ project.open_task_count }} باز</span></div>
       </a>
     {% endfor %}
@@ -31,7 +31,7 @@
   {% if assigned_tasks %}
     <ul class="assigned-task-list" role="list">
       {% for task in assigned_tasks %}
-        <li><a class="assigned-task-link" href="{% url 'projects:task_detail' task.project_id task.pk %}"><strong>{{ task.title }}</strong><span>{{ task.project.title }}</span><span class="status-tag">{{ task.get_status_display }}</span>{% include "projects/_task_dates.html" %}</a></li>
+        <li><a class="assigned-task-link" href="{% url 'projects:task_detail' task.project_id task.pk %}"><strong>{{ task.title }}</strong><span><bdi>{{ task.project.title }}</bdi></span><span class="status-tag">{{ task.get_status_display }}</span>{% include "projects/_task_dates.html" %}</a></li>
       {% endfor %}
     </ul>
   {% else %}

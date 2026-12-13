@@ -1,17 +1,28 @@
 {% extends "base.html" %}
-{% block title %}پروژه‌ی جدید{% endblock %}
+{% load i18n l10n %}
+{% block title %}{% if project %}{% translate "Edit project" %} | {{ form.initial.title }}{% else %}{% translate "New project" %}{% endif %}{% endblock %}
 {% block content %}
-<section class="content-card form-card">
-  <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
-  <span class="eyebrow">فضای کاری تازه</span>
-  <h1>ساخت پروژه</h1>
-  <form method="post" class="form-stack">
+<section class="content-card form-card project-form">
+  {% if project %}
+    {% url 'projects:edit' project.pk as form_url %}
+    <bdi class="eyebrow">{{ form.initial.title }}</bdi>
+    <h1 id="project-heading">{% translate "Edit project" %}</h1>
+  {% else %}
+    {% url 'projects:create' as form_url %}
+    <a class="back-link" href="{% url 'dashboard:index' %}">{% translate "Back to dashboard" %}</a>
+    <span class="eyebrow">{% translate "New workspace" %}</span>
+    <h1 id="project-heading">{% translate "Create project" %}</h1>
+  {% endif %}
+  <form method="post" action="{{ form_url }}" class="form-stack" aria-labelledby="project-heading">
     {% csrf_token %}
-    {% for field in form %}
-      <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-      {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
-    {% endfor %}
-    <button class="button button-primary button-large" type="submit">ساخت پروژه</button>
+    {% if project %}<input type="hidden" name="project_id" value="{{ project.pk|unlocalize }}">{% endif %}
+    {% include "projects/_task_fields.html" %}
+    <button class="button button-primary button-large" type="submit">
+      {% if project %}{% translate "Save changes" %}{% else %}{% translate "Create project" %}{% endif %}
+    </button>
+    {% if project %}
+      <a class="button button-quiet" href="{% url 'projects:detail' project.pk %}">{% translate "Cancel" %}</a>
+    {% endif %}
   </form>
 </section>
 {% endblock %}

@@ -7,6 +7,7 @@ app_name = "projects"
 urlpatterns = [
     path("new/", views.create_project, name="create"),
     path("<int:pk>/", views.project_detail, name="detail"),
+    path("<int:pk>/edit/", views.edit_project, name="edit"),
     path("<int:pk>/gantt/", views.gantt, name="gantt"),
     path("<int:pk>/gantt/print/", views.gantt_print, name="gantt_print"),
     path("<int:pk>/gantt/pdf/", views.gantt_pdf, name="gantt_pdf"),

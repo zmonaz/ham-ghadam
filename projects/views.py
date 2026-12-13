@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import content_disposition_header
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
@@ -24,6 +24,8 @@ from .services import (
     create_task_comment,
     is_project_admin,
     remove_project_member,
+    require_project_admin,
+    update_project,
     update_project_task,
     visible_projects,
 )
@@ -39,6 +41,7 @@ def _get_project(user, pk):
 def _project_context(project, user, task_form=None):
     tasks = list(project.tasks.select_related("assignee"))
     progress_percentage = project.progress_percentage()
+    is_admin = is_project_admin(project, user)
     return {
         "project": project,
         "progress_percentage": progress_percentage,
@@ -56,14 +59,15 @@ def _project_context(project, user, task_form=None):
         "task_form": task_form if task_form is not None else TaskForm(project=project),
         "member_form": ProjectMemberForm(),
         "memberships": project.memberships.select_related("user"),
-        "can_manage_members": is_project_admin(project, user),
+        "can_manage_members": is_admin,
+        "can_edit_project": is_admin,
     }
 
 
 @login_required
 def create_project(request):
-    form = ProjectForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    form = ProjectForm(request.POST if request.method == "POST" else None)
+    if form.is_valid():
         project = create_project_with_owner(
             title=form.cleaned_data["title"],
             description=form.cleaned_data["description"],
@@ -72,6 +76,38 @@ def create_project(request):
         return redirect("projects:detail", pk=project.pk)
 
     return render(request, "projects/project_form.html", {"form": form})
+
+
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def edit_project(request, pk):
+    project = _get_project(request.user, pk)
+    require_project_admin(project, request.user)
+    data = request.POST if request.method == "POST" else None
+    if data is not None:
+        # A form opened for one project must not be submitted to another editable URL.
+        if "project_id" in data and data.getlist("project_id") != [str(project.pk)]:
+            raise Http404
+        # An omitted textarea must not become an explicit clear on resubmission.
+        if "description" not in data:
+            data = data.copy()
+            data["description"] = project.description
+
+    form = ProjectForm(data, instance=project)
+    if form.is_valid():
+        try:
+            update_project(
+                project=project,
+                actor=request.user,
+                title=form.cleaned_data["title"],
+                description=form.cleaned_data["description"] if "description" in request.POST else None,
+            )
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, _("Project updated."))
+            return redirect("projects:detail", pk=project.pk)
+    return render(request, "projects/project_form.html", {"form": form, "project": project})
 
 
 @login_required
