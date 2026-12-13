@@ -1,6 +1,3 @@
-from datetime import timedelta
-from math import ceil
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -11,6 +8,7 @@ from django.views.decorators.http import require_POST, require_safe
 from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
+from .gantt import gantt_print_context, gantt_ticks
 from .models import Project, ProjectMember, Task
 from .services import (
     add_project_member,
@@ -94,24 +92,27 @@ def create_task(request, pk):
     )
 
 
+def _get_gantt_data(user, pk):
+    try:
+        return build_gantt_data(actor=user, project_id=pk)
+    except Project.DoesNotExist:
+        raise Http404 from None
+
+
 @login_required
 @require_safe
 def gantt(request, pk):
-    try:
-        context = build_gantt_data(actor=request.user, project_id=pk)
-    except Project.DoesNotExist:
-        raise Http404 from None
-    time_range = context["time_range"]
-    day_count = time_range["day_count"]
-    if day_count:
-        # Limit the ruler to a year's worth of labels while keeping both endpoints.
-        last_offset = day_count - 1
-        step = max(1, ceil(last_offset / 365))
-        context["gantt_ticks"] = [
-            {"offset": offset, "date": time_range["start_date"] + timedelta(days=offset)}
-            for offset in (*range(0, last_offset, step), last_offset)
-        ]
+    context = _get_gantt_data(request.user, pk)
+    context["gantt_ticks"] = gantt_ticks(context["time_range"])
     return render(request, "projects/gantt.html", context)
+
+
+@login_required
+@require_safe
+def gantt_print(request, pk):
+    data = _get_gantt_data(request.user, pk)
+    context = gantt_print_context(data, request.GET.get("part", 1))
+    return render(request, "projects/gantt_print.html", context)
 
 
 def _task_context(project, task, comment_form=None):

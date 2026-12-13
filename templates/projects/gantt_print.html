@@ -1,0 +1,84 @@
+{% load i18n jalali l10n static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% translate "Print layout" %} | {% translate "Gantt schedule" %} | {{ project.title }}</title>
+  <link rel="stylesheet" href="{% static 'css/gantt-print.css' %}">
+</head>
+<body>
+  <nav>
+    <a href="{% url 'projects:gantt' project.pk %}">{% translate "Back to Gantt schedule" %}</a>
+    {% translate "Use the browser's Print command to print this page in landscape orientation." %}
+    {% if part.has_other_pages %}
+      {% if part.has_previous %}<a href="?part={{ part.previous_page_number|unlocalize }}">{% translate "Previous document" %}</a>{% endif %}
+      {% if part.has_next %}<a href="?part={{ part.next_page_number|unlocalize }}">{% translate "Next document" %}</a>{% endif %}
+    {% endif %}
+  </nav>
+  <main>
+    <header>
+      <h1>{% translate "Gantt schedule" %} | <bdi>{{ project.title }}</bdi></h1>
+      {% if part.has_other_pages %}
+        <p><strong>{% blocktranslate with current=part.number|persian_digits total=part.paginator.num_pages|persian_digits %}Document {{ current }} of {{ total }}{% endblocktranslate %}</strong> · {% translate "Print each document separately for the full schedule." %}</p>
+      {% endif %}
+      {% if scheduled_tasks %}
+        {% include "projects/gantt.html#schedule_range" %}
+        <p>{% translate "Each column is one Jalali day, from right to left. Tasks spanning multiple periods retain their full dates and duration." %}</p>
+      {% endif %}
+    </header>
+    {% for period in periods %}
+      <div class="period" role="region" tabindex="0" aria-labelledby="period-{{ forloop.counter|unlocalize }}">
+        <table>
+          <caption id="period-{{ forloop.counter|unlocalize }}">
+            {% with last=period.ticks|last %}
+              <h2>{% translate "Gantt chart" %} · <bdi dir="ltr">{{ period.ticks.0.date|jalali_date }}</bdi> {% translate "to" %} <bdi dir="ltr">{{ last.date|jalali_date }}</bdi></h2>
+            {% endwith %}
+          </caption>
+          <colgroup><col class="task-column"><col span="{{ print_days|unlocalize }}"></colgroup>
+          <thead>
+            <tr>
+              <td class="legend" colspan="{{ print_days|add:1|unlocalize }}">
+                <strong><bdi>{{ project.title }}</bdi></strong>
+                {% translate "Status key" %}:
+                {% for status, label in task_statuses %}
+                  <span data-status="{{ status }}"><span class="bar" aria-hidden="true"></span> {{ label }}</span>
+                {% endfor %}
+              </td>
+            </tr>
+            <tr>
+              <th scope="col">{% translate "Scheduled tasks" %}</th>
+              {% for tick in period.ticks %}
+                {% with label=tick.date|jalali_date %}
+                  <th scope="col" class="day" aria-label="{{ label }}"><bdi dir="ltr">{{ label|slice:":4" }}<br>{{ label|slice:"5:" }}</bdi></th>
+                {% endwith %}
+              {% endfor %}
+              {% if period.unused_days %}<td class="unused" colspan="{{ period.unused_days|unlocalize }}" aria-hidden="true"></td>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in period.rows %}
+              {% with task=row.task %}
+                <tr data-status="{{ task.status }}" data-task-id="{{ task.id|unlocalize }}">
+                  <th scope="row">
+                    <strong><bdi>{{ task.title }}</bdi></strong>
+                    <div>{{ task.status_label }} · {% translate "Duration (days)" %}: {{ task.duration_days|persian_digits }}</div>
+                    {% include "projects/_task_dates.html" with task=task only %}
+                  </th>
+                  {% for day in row.before %}<td></td>{% endfor %}
+                  <td class="track" colspan="{{ row.span|unlocalize }}"><span class="bar" aria-hidden="true"></span></td>
+                  {% for day in row.after %}<td></td>{% endfor %}
+                  {% if period.unused_days %}<td class="unused" colspan="{{ period.unused_days|unlocalize }}" aria-hidden="true"></td>{% endif %}
+                </tr>
+              {% endwith %}
+            {% empty %}
+              <tr><td colspan="{{ print_days|add:1|unlocalize }}">{% translate "No tasks are scheduled in this period." %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+    {% include "projects/gantt.html#unscheduled" %}
+  </main>
+</body>
+</html>

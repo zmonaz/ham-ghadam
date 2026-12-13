@@ -1479,7 +1479,7 @@ class OverdueTaskWorkflowTests(TestCase):
         self.assertNotContains(response, 'class="task-overdue"')
 
 
-class GanttDataTests(TestCase):
+class GanttTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner = User.objects.create_user(username="gantt-owner")
@@ -1488,11 +1488,14 @@ class GanttDataTests(TestCase):
         cls.project = Project.objects.create(title="Gantt project", owner=cls.owner)
         cls.membership = ProjectMember.objects.create(project=cls.project, user=cls.member)
         cls.url = reverse("projects:gantt", args=[cls.project.pk])
+        cls.print_url = reverse("projects:gantt_print", args=[cls.project.pk])
         cls.board_url = reverse("projects:detail", args=[cls.project.pk])
 
     def setUp(self):
         self.client.force_login(self.member)
 
+
+class GanttDataTests(GanttTestCase):
     def test_empty_project_has_no_timeline_and_links_back_to_the_board(self):
         board = self.client.get(self.board_url)
         self.assertContains(board, f'href="{self.url}"')
@@ -1804,3 +1807,171 @@ class GanttDataTests(TestCase):
         for invalid_date in (date.min, date.max):
             self.assertContains(response, f"&lt;em&gt;Outside {invalid_date.year}&lt;/em&gt;")
             self.assertNotContains(response, invalid_date.isoformat())
+
+
+class GanttPrintTests(GanttTestCase):
+    def test_empty_print_layout_is_linked_and_has_no_artificial_range(self):
+        schedule = self.client.get(self.url)
+        self.assertContains(schedule, f'href="{self.print_url}"')
+        self.assertNotEqual(gettext("Print layout"), "Print layout")
+        self.assertContains(schedule, gettext("Print layout"))
+        response = self.client.get(self.print_url)
+        self.assertContains(response, f'href="{self.url}"')
+        self.assertContains(response, self.project.title)
+        self.assertContains(response, gettext("This project has no tasks yet."))
+        self.assertNotContains(response, gettext("Schedule range"))
+        self.assertNotContains(response, "<table")
+
+    def test_incomplete_and_invalid_tasks_are_listed_once_outside_the_chart(self):
+        missing = [
+            self.project.tasks.create(title="No dates"),
+            self.project.tasks.create(title="Only start", start_date=date(2025, 1, 1)),
+            self.project.tasks.create(title="Only due", due_date=date(2027, 1, 1)),
+        ]
+        response = self.client.get(self.print_url)
+        self.assertContains(response, gettext("No tasks have a complete date range to display."))
+        self.assertNotContains(response, "<table")
+        invalid = self.project.tasks.create(
+            title="<b>Unsupported</b>", start_date=date.min, due_date=date.max, status=Task.Status.DONE,
+        )
+        response = self.client.get(self.print_url)
+        self.assertContains(response, gettext("No tasks have a valid date range to display."))
+        self.assertNotContains(response, "<table")
+
+        self.project.tasks.create(title="Scheduled", start_date=date(2026, 3, 21), due_date=date(2026, 4, 21))
+        response = self.client.get(self.print_url)
+        self.assertContains(response, 'class="track"', count=3)
+        self.assertNotContains(response, date.min.isoformat())
+        self.assertNotContains(response, invalid.title)
+        chart, invalid_list = response.content.decode().split(f'<h2>{gettext("Invalid date ranges")}</h2>')
+        invalid_list, incomplete = invalid_list.split(f'<h2>{gettext("Tasks without a complete date range")}</h2>')
+        self.assertIn(escape(invalid.title), invalid_list)
+        self.assertIn(invalid.get_status_display(), invalid_list)
+        self.assertNotIn(escape(invalid.title), chart)
+        for task in missing:
+            self.assertNotIn(task.title, chart)
+            self.assertEqual(incomplete.count(task.title), 1)
+        self.assertEqual(incomplete.count(Task.Status.TODO.label), 3)
+
+    def test_one_day_print_has_a_jalali_column_and_a_text_legend_for_every_status(self):
+        day = date(2025, 3, 20)
+        for status in Task.Status.values:
+            self.project.tasks.create(title=f"Review {status}", status=status, start_date=day, due_date=day)
+        response = self.client.get(self.print_url)
+        self.assertContains(response, '<html lang="fa" dir="rtl">')
+        self.assertContains(response, 'class="day"', count=1)
+        self.assertContains(response, f'aria-label="{digits.en_to_fa("1403/12/30")}"')
+        self.assertNotContains(response, day.isoformat())
+        self.assertContains(response, 'class="track" colspan="1"', count=3)
+        self.assertNotEqual(gettext("Status key"), "Status key")
+        header, rows = response.content.decode().split("<tbody>")
+        self.assertIn(gettext("Status key"), header)
+        for status, label in Task.Status.choices:
+            self.assertIn(label, header)
+            self.assertIn(f'data-status="{status}"', header)
+            self.assertIn(label, rows)
+        self.assertEqual(rows.count(f'{gettext("Duration (days)")}: {digits.en_to_fa("1")}'), 3)
+
+    def test_overlaps_and_boundary_days_keep_their_exact_print_columns_across_nowruz(self):
+        first = date(2026, 3, 7)
+        new_year = date(2026, 3, 21)
+        last_day = date(2026, 3, 20)
+        self.project.tasks.create(title="New year", start_date=new_year, due_date=new_year)
+        self.project.tasks.create(title="Year end", start_date=last_day, due_date=last_day)
+        self.project.tasks.create(title="Bridge", start_date=last_day, due_date=date(2026, 3, 22))
+        self.project.tasks.create(title="Whole range", start_date=first, due_date=date(2026, 3, 24))
+
+        response = self.client.get(self.print_url)
+        first_table, second_table = response.content.decode().split("<table>")[1:]
+        self.assertIn(f'aria-label="{digits.en_to_fa("1404/12/29")}"', first_table)
+        self.assertIn(f'aria-label="{digits.en_to_fa("1405/01/01")}"', second_table)
+        self.assertNotContains(response, "2026-03-")
+        for table, expected in [
+            (first_table, [("Whole range", 0, 14), ("Year end", 13, 1), ("Bridge", 13, 1)]),
+            (second_table, [("Whole range", 0, 4), ("Bridge", 0, 2), ("New year", 0, 1)]),
+        ]:
+            rows = table.split("<tbody>")[1].split('<th scope="row">')[1:]
+            self.assertEqual(len(rows), len(expected))
+            for row, (title, offset, width) in zip(rows, expected):
+                before, bar = row.split('<td class="track"')
+                self.assertIn(title, before)
+                self.assertEqual(before.count("<td>"), offset)
+                self.assertIn(f'colspan="{width}"', bar.split(">", 1)[0])
+            self.assertIn(f'{gettext("Duration (days)")}: {digits.en_to_fa("18")}', rows[0])
+
+    def test_long_mixed_titles_and_dense_rows_survive_a_multi_month_schedule(self):
+        self.project.title = "<em>Launch & planning</em>"
+        self.project.save(update_fields=["title"])
+        title = (gettext("Task title") + " <script>release</script> ").ljust(200, "W")
+        start = date(2026, 3, 19)
+        end = date(2026, 6, 22)
+        self.project.tasks.create(title=title, start_date=start, due_date=end)
+        Task.objects.bulk_create([
+            Task(project=self.project, title=f"Milestone {index:02}", start_date=start, due_date=start)
+            for index in range(40)
+        ])
+        response = self.client.get(self.print_url)
+        self.assertNotContains(response, self.project.title)
+        self.assertNotContains(response, title)
+        self.assertContains(response, f"<bdi>{escape(self.project.title)}</bdi>")
+        self.assertContains(response, f"<bdi>{escape(title)}</bdi>", count=7)
+        self.assertContains(response, 'class="day"', count=96)
+        self.assertContains(response, '<th scope="row">', count=47)
+        self.assertContains(response, 'class="track" colspan="14"', count=6)
+        self.assertContains(response, 'class="track" colspan="12"', count=1)
+        self.assertContains(response, f'aria-label="{digits.en_to_fa("1405/04/01")}"')
+        self.assertContains(response, f'{gettext("Duration (days)")}: {digits.en_to_fa("96")}', count=7)
+
+    @patch("projects.gantt.PERIODS_PER_DOCUMENT", 2)
+    def test_document_boundary_keeps_empty_days_and_the_final_one_day_task(self):
+        first = date(2026, 3, 21)
+        last = date(2026, 4, 18)
+        self.project.tasks.create(title="Opening", start_date=first, due_date=first)
+        self.project.tasks.create(title="Closing", start_date=last, due_date=last)
+        response = self.client.get(self.print_url)
+        self.assertContains(response, 'href="?part=2"')
+        self.assertContains(response, gettext("No tasks are scheduled in this period."), count=1)
+        self.assertContains(response, 'class="day"', count=28)
+        self.assertContains(response, "Opening")
+        self.assertNotContains(response, "Closing")
+        response = self.client.get(self.print_url, {"part": 2})
+        self.assertContains(response, 'href="?part=1"')
+        self.assertContains(response, 'class="day"', count=1)
+        self.assertContains(response, f'aria-label="{digits.en_to_fa("1405/01/29")}"')
+        self.assertContains(response, "Closing")
+        self.assertNotContains(response, "Opening")
+
+    def test_owner_and_member_can_print_only_the_selected_project(self):
+        local = self.project.tasks.create(title="Local task", start_date=date(2026, 1, 1), due_date=date(2026, 1, 1))
+        shared = Project.objects.create(title="Shared elsewhere", owner=self.member)
+        ProjectMember.objects.create(project=shared, user=self.owner)
+        private = Project.objects.create(title="Private elsewhere", owner=self.outsider)
+        for project in [shared, private]:
+            project.tasks.create(title="Unrelated task", start_date=date(2026, 1, 1), due_date=date(2026, 1, 1))
+            project.tasks.create(title="Unrelated incomplete")
+        for actor in [self.owner, self.member]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.print_url, {"project_id": shared.pk})
+                self.assertContains(response, local.title)
+                self.assertNotContains(response, "Unrelated")
+                self.assertNotContains(response, "elsewhere")
+                self.assertNotContains(response, actor.username)
+        self.assertEqual(self.client.head(self.print_url).status_code, 200)
+        self.assertEqual(self.client.post(self.print_url).status_code, 405)
+
+    def test_guest_nonmember_and_removed_member_cannot_print_project_data(self):
+        task = self.project.tasks.create(title="Confidential", assignee=self.outsider)
+        self.client.logout()
+        response = self.client.get(self.print_url)
+        self.assertRedirects(response, f'{reverse("accounts:login")}?next={self.print_url}')
+        self.assertNotContains(response, task.title, status_code=302)
+        self.membership.delete()
+        for actor in [self.member, self.outsider]:
+            with self.subTest(actor=actor):
+                self.client.force_login(actor)
+                response = self.client.get(self.print_url, {"part": 2})
+                self.assertNotContains(response, self.project.title, status_code=404)
+                self.assertNotContains(response, task.title, status_code=404)
+        missing = reverse("projects:gantt_print", args=[self.project.pk + 1])
+        self.assertEqual(self.client.get(missing).status_code, 404)

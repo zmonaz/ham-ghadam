@@ -6,7 +6,9 @@
 <article class="content-card gantt-page">
   <bdi class="eyebrow">{{ project.title }}</bdi>
   <h1>{% translate "Gantt schedule" %}</h1>
+  <a class="button button-outline gantt-data-link" href="{% url 'projects:gantt_print' project.pk %}">{% translate "Print layout" %}</a>
   {% if scheduled_tasks %}
+    {% partialdef schedule_range inline %}
     <p class="gantt-range">
       <strong>{% translate "Schedule range" %}:</strong>
       <bdi dir="ltr">{{ time_range.start_date|jalali_date }}</bdi>
@@ -14,6 +16,7 @@
       <bdi dir="ltr">{{ time_range.end_date|jalali_date }}</bdi>
     </p>
     <p>{% translate "Calendar days including the start and end dates" %}: {{ time_range.day_count|persian_digits }}</p>
+    {% endpartialdef %}
     <section class="gantt-section">
       <h2 id="gantt-heading">{% translate "Gantt chart" %}</h2>
       <p id="gantt-help">{% translate "Each column represents one Jalali calendar day. Dates run from right to left. Scroll horizontally to see more days." %}</p>
@@ -48,12 +51,16 @@
         </div>
       </div>
     </section>
-  {% elif tasks_with_invalid_range %}
-    <p>{% translate "No tasks have a valid date range to display." %}</p>
-  {% elif tasks_without_complete_range %}
-    <p>{% translate "No tasks have a complete date range to display." %}</p>
-  {% else %}
-    <p>{% translate "This project has no tasks yet." %}</p>
+  {% endif %}
+  {% partialdef unscheduled inline %}
+  {% if not scheduled_tasks %}
+    {% if tasks_with_invalid_range %}
+      <p>{% translate "No tasks have a valid date range to display." %}</p>
+    {% elif tasks_without_complete_range %}
+      <p>{% translate "No tasks have a complete date range to display." %}</p>
+    {% else %}
+      <p>{% translate "This project has no tasks yet." %}</p>
+    {% endif %}
   {% endif %}
   {% if tasks_with_invalid_range %}
     <section class="gantt-section">
@@ -80,5 +87,6 @@
       </ul>
     </section>
   {% endif %}
+  {% endpartialdef %}
 </article>
 {% endblock %}

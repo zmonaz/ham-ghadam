@@ -1,0 +1,67 @@
+@page { size: A4 landscape; margin: 10mm; }
+
+body {
+  margin: 0;
+  font-family: Tahoma, "Segoe UI", sans-serif;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  color: #171717;
+  background: white;
+}
+
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.45em; }
+h2 { font-size: 1.15em; }
+h3 { font-size: 1em; }
+header, .legend { border-bottom: 1.5pt solid; }
+header { padding-bottom: .6em; }
+.gantt-range { margin-top: .35em; }
+bdi[dir="ltr"] { white-space: nowrap; }
+
+.period, .gantt-section { margin-top: 1em; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.task-column { width: 33%; }
+caption { text-align: start; padding-bottom: .35em; }
+th, td { text-align: start; padding: .35em .5em; border: .6pt solid #777; }
+tbody th { font-weight: normal; }
+tbody th strong { font-size: 1.1em; }
+.day { text-align: center; padding-inline: 0; font-weight: normal; line-height: 1.4; }
+.unused { border-style: none; }
+.task-dates { margin: 0; }
+.task-dates div, .legend > span { display: inline-block; }
+.task-dates div:first-child, .legend strong, .legend > span { margin-inline-end: 1em; }
+.task-dates dt, .task-dates dd { display: inline; margin: 0; }
+.task-dates dt::after { content: ":"; }
+
+/* Borders stay visible when the print dialog omits background graphics. */
+.track { padding: 0; }
+.bar { display: block; border-top: 4pt dashed currentColor; }
+[data-status="IN_PROGRESS"] .bar { border-top-style: double; }
+[data-status="DONE"] .bar { border-top-style: solid; }
+.legend .bar { display: inline-block; width: 3em; vertical-align: middle; }
+.message.error { color: #912130; font-weight: bold; }
+.gantt-task-list { margin: .4em 0 0; padding: 0; list-style: none; }
+.gantt-task-row { padding-block: .4em; border-top: .6pt solid #777; }
+
+@media screen {
+  body { max-inline-size: 72rem; margin-inline: auto; padding: 1rem; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-bottom: 1rem; }
+  a { display: inline-flex; align-items: center; min-block-size: 44px; color: #4e45bd; }
+  a:focus-visible, .period:focus-visible { outline: 2px solid #4e45bd; outline-offset: 3px; }
+  .period { overflow: auto; }
+  table { min-inline-size: 60rem; font-size: .875rem; }
+}
+
+@media screen and (min-width: 42rem) {
+  tbody th { position: sticky; inset-inline-start: 0; background: white; }
+}
+
+@media print {
+  body { font-size: 10pt; }
+  nav { display: none; }
+  table { font-size: 9pt; }
+  thead { display: table-header-group; }
+  header, caption, thead, h2, .message { page-break-after: avoid; break-after: avoid; }
+  header, thead, tr, .gantt-task-row { page-break-inside: avoid; break-inside: avoid; }
+}

@@ -227,5 +227,39 @@ msgstr "زمان‌بندی گانت را از تابلوی پروژه باز ک
 msgid "The axis shows Jalali dates. Select Show as a text list to read each task's status, dates and duration without scrolling sideways."
 msgstr "تاریخ‌های روی محور شمسی‌اند. برای خواندن وضعیت، تاریخ‌ها و مدت هر کار بدون پیمایش افقی، «نمایش فهرست متنی» را انتخاب کنید."
 
+msgid "Print layout"
+msgstr "نسخهٔ چاپی"
+
+msgid "Back to Gantt schedule"
+msgstr "بازگشت به زمان‌بندی گانت"
+
+msgid "Use the browser's Print command to print this page in landscape orientation."
+msgstr "برای چاپ این صفحه، از منوی مرورگر گزینهٔ چاپ را انتخاب کنید و جهت کاغذ را افقی بگذارید."
+
+msgid "Status key"
+msgstr "راهنمای وضعیت"
+
+msgid "Each column is one Jalali day, from right to left. Tasks spanning multiple periods retain their full dates and duration."
+msgstr "هر ستون یک روز شمسی است و زمان از راست به چپ پیش می‌رود. اگر کاری در چند جدول ادامه داشته باشد، تاریخ شروع، مهلت پایان و مدت کامل آن در هر جدول تکرار می‌شود."
+
+msgid "No tasks are scheduled in this period."
+msgstr "در این بازه کاری زمان‌بندی نشده است."
+
+msgid "Previous document"
+msgstr "سند قبلی"
+
+msgid "Next document"
+msgstr "سند بعدی"
+
+#, python-format
+msgid "Document %(current)s of %(total)s"
+msgstr "سند %(current)s از %(total)s"
+
+msgid "Print each document separately for the full schedule."
+msgstr "برای چاپ کل زمان‌بندی، هر سند را جداگانه چاپ کنید."
+
+msgid "Open Print layout from the Gantt schedule and print in landscape orientation. Each table covers up to two weeks. Line styles and text distinguish statuses in black and white."
+msgstr "در زمان‌بندی گانت، «نسخهٔ چاپی» را باز کنید و جهت کاغذ را افقی بگذارید. هر جدول حداکثر دو هفته را پوشش می‌دهد. نوع خط میله‌ها و متن وضعیت، کارها را در چاپ سیاه‌وسفید هم از هم متمایز می‌کنند."
+
 msgid "Project members can post and read comments on task details, with the author's username and Jalali time."
 msgstr "اعضای پروژه می‌توانند در صفحهٔ جزئیات کار نظر ثبت کنند و نظرات را با نام کاربری نویسنده و زمان شمسی ببینند."
