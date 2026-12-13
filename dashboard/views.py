@@ -1,37 +1,33 @@
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
-from django.shortcuts import render
+from django.views.generic import ListView
 
 from projects.models import Task
 from projects.services import visible_projects
 
 
-@login_required
-def index(request):
-    projects = visible_projects(request.user).annotate(
-        task_count=Count("tasks"),
-        open_task_count=Count(
-            "tasks",
-            filter=Q(
-                tasks__status__in=[
-                    Task.Status.TODO,
-                    Task.Status.IN_PROGRESS,
-                ]
+class ProjectListView(LoginRequiredMixin, ListView):
+    template_name = "dashboard/index.html"
+    context_object_name = "projects"
+
+    def get_queryset(self):
+        return visible_projects(self.request.user).annotate(
+            task_count=Count("tasks"),
+            open_task_count=Count(
+                "tasks",
+                filter=Q(tasks__status__in=[Task.Status.TODO, Task.Status.IN_PROGRESS]),
             ),
-        ),
-    )
-    open_tasks = Task.objects.filter(project__in=visible_projects(request.user)).exclude(
-        status=Task.Status.DONE
-    )
-    assigned_tasks = open_tasks.filter(assignee=request.user).select_related("project")
-    return render(
-        request,
-        "dashboard/index.html",
-        {
-            "projects": projects,
-            "project_count": projects.count(),
-            "open_task_count": open_tasks.count(),
-            "assigned_task_count": assigned_tasks.count(),
-            "assigned_tasks": assigned_tasks[:10],
-        },
-    )
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        open_tasks = Task.objects.filter(project__in=visible_projects(user)).exclude(status=Task.Status.DONE)
+        assigned_tasks = open_tasks.filter(assignee=user).select_related("project")
+        context.update(
+            project_count=len(self.object_list),
+            open_task_count=open_tasks.count(),
+            assigned_task_count=assigned_tasks.count(),
+            assigned_tasks=assigned_tasks[:10],
+        )
+        return context

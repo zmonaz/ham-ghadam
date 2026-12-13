@@ -2,13 +2,16 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
 from django.utils.http import content_disposition_header
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods, require_POST, require_safe
+from django.views.decorators.http import require_POST, require_safe
+from django.views.generic import CreateView, DeleteView, DetailView, UpdateView
 from persiantools import digits
 
 from .forms import CommentForm, ProjectForm, ProjectMemberForm, TaskForm
@@ -68,77 +71,94 @@ def _project_context(project, user, task_form=None):
     }
 
 
-@login_required
-def create_project(request):
-    form = ProjectForm(request.POST if request.method == "POST" else None)
-    if form.is_valid():
-        project = create_project_with_owner(
+class ProjectCreateView(LoginRequiredMixin, CreateView):
+    template_name = "projects/project_form.html"
+    form_class = ProjectForm
+    http_method_names = ["get", "head", "post"]
+
+    def form_valid(self, form):
+        self.object = create_project_with_owner(
             title=form.cleaned_data["title"],
             description=form.cleaned_data["description"],
-            owner=request.user,
+            owner=self.request.user,
         )
-        return redirect("projects:detail", pk=project.pk)
-
-    return render(request, "projects/project_form.html", {"form": form})
+        return redirect("projects:detail", pk=self.object.pk)
 
 
-@login_required
-@require_http_methods(["GET", "HEAD", "POST"])
-def edit_project(request, pk):
-    project = _get_project(request.user, pk)
-    require_project_admin(project, request.user)
-    data = request.POST if request.method == "POST" else None
-    if data is not None:
+class VisibleProjectMixin(LoginRequiredMixin):
+    def get_queryset(self):
+        return visible_projects(self.request.user)
+
+
+class ProjectDetailView(VisibleProjectMixin, DetailView):
+    template_name = "projects/project_detail.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(_project_context(self.object, self.request.user))
+        return context
+
+
+class ProjectUpdateView(VisibleProjectMixin, UpdateView):
+    template_name = "projects/project_form.html"
+    form_class = ProjectForm
+    http_method_names = ["get", "head", "post"]
+
+    def get_object(self, queryset=None):
+        project = super().get_object(queryset)
+        require_project_admin(project, self.request.user)
+        return project
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        data = kwargs.get("data")
+        if data is None:
+            return kwargs
         # A form opened for one project must not be submitted to another editable URL.
-        if "project_id" in data and data.getlist("project_id") != [str(project.pk)]:
+        if "project_id" in data and data.getlist("project_id") != [str(self.object.pk)]:
             raise Http404
         # An omitted textarea must not become an explicit clear on resubmission.
         if "description" not in data:
-            data = data.copy()
-            data["description"] = project.description
+            kwargs["data"] = data.copy()
+            kwargs["data"]["description"] = self.object.description
+        return kwargs
 
-    form = ProjectForm(data, instance=project)
-    if form.is_valid():
+    def form_valid(self, form):
         try:
-            update_project(
-                project=project,
-                actor=request.user,
+            self.object = update_project(
+                project=self.object,
+                actor=self.request.user,
                 title=form.cleaned_data["title"],
-                description=form.cleaned_data["description"] if "description" in request.POST else None,
+                description=form.cleaned_data["description"] if "description" in self.request.POST else None,
             )
         except ValidationError as error:
             form.add_error(None, error)
-        else:
-            messages.success(request, _("Project updated."))
-            return redirect("projects:detail", pk=project.pk)
-    return render(request, "projects/project_form.html", {"form": form, "project": project})
+            return self.form_invalid(form)
+        messages.success(self.request, _("Project updated."))
+        return redirect("projects:detail", pk=self.object.pk)
 
 
-@login_required
-@require_http_methods(["GET", "HEAD", "POST"])
-@never_cache
-def project_delete(request, pk):
-    project = _get_project(request.user, pk)
-    require_project_owner(project, request.user)
-    if request.method == "POST":
-        if request.POST.getlist("project_id") != [str(project.pk)]:
+@method_decorator(never_cache, name="dispatch")
+class ProjectDeleteView(VisibleProjectMixin, DeleteView):
+    template_name = "projects/project_confirm_delete.html"
+    # DeleteView's DELETE handler would bypass the confirmation and service.
+    http_method_names = ["get", "head", "post"]
+
+    def get_object(self, queryset=None):
+        project = super().get_object(queryset)
+        require_project_owner(project, self.request.user)
+        return project
+
+    def form_valid(self, form):
+        data = self.request.POST
+        if data.getlist("project_id") != [str(self.object.pk)]:
             raise Http404
-        if request.POST.getlist("confirm") == ["delete"]:
-            delete_project(project=project, actor=request.user)
-            messages.success(request, _("Project deleted."))
-            return redirect("dashboard:index")
-        messages.error(request, _("Deletion was not confirmed. The project was kept."))
-    return render(request, "projects/project_confirm_delete.html", {"project": project})
-
-
-@login_required
-def project_detail(request, pk):
-    project = _get_project(request.user, pk)
-    return render(
-        request,
-        "projects/project_detail.html",
-        _project_context(project, request.user),
-    )
+        if data.getlist("confirm") != ["delete"]:
+            messages.error(self.request, _("Deletion was not confirmed. The project was kept."))
+            return self.form_invalid(form)
+        delete_project(project=self.object, actor=self.request.user)
+        messages.success(self.request, _("Project deleted."))
+        return redirect("dashboard:index")
 
 
 @login_required

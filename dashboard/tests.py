@@ -9,6 +9,30 @@ User = get_user_model()
 
 
 class DashboardTaskTests(TestCase):
+    def test_dashboard_requires_login_and_scopes_the_task_preview_to_each_user(self):
+        url = reverse("dashboard:index")
+        self.assertRedirects(self.client.get(url), f'{reverse("accounts:login")}?next={url}')
+        owner = User.objects.create_user(username="list-owner")
+        other = User.objects.create_user(username="list-other")
+        project = Project.objects.create(title="Owner board", owner=owner)
+        tasks = [project.tasks.create(title=f"Assignment {i:02}", assignee=owner) for i in range(11)]
+        self.client.force_login(owner)
+        response = self.client.get(url)
+        self.assertEqual(response.context["project_count"], 1)
+        self.assertEqual(response.context["open_task_count"], 11)
+        self.assertEqual(response.context["assigned_task_count"], 11)
+        self.assertEqual(list(response.context["assigned_tasks"]), tasks[:10])
+        self.assertNotContains(response, tasks[-1].title)
+
+        self.client.force_login(other)
+        response = self.client.get(url)
+        self.assertNotContains(response, project.title)
+        self.assertNotContains(response, tasks[0].title)
+        self.assertContains(response, reverse("projects:create"))
+        self.assertEqual(list(response.context["projects"]), [])
+        for key in ["project_count", "open_task_count", "assigned_task_count"]:
+            self.assertEqual(response.context[key], 0)
+
     def test_dashboard_counts_shared_tasks_without_duplicates_or_private_data(self):
         user = User.objects.create_user(username="dashboard-user")
         teammate = User.objects.create_user(username="teammate")

@@ -59,6 +59,42 @@ class ProjectWorkflowTests(TestCase):
         self.assertEqual(project.tasks.get().title, "ساخت صفحه اصلی")
         self.assertEqual(project.tasks.get().status, Task.Status.TODO)
 
+    def test_guest_cannot_open_or_submit_the_create_form(self):
+        self.client.logout()
+        url = reverse("projects:create")
+        for response in [self.client.get(url), self.client.post(url, {"title": "Guest project"})]:
+            self.assertRedirects(response, f'{reverse("accounts:login")}?next={url}')
+        self.assertFalse(Project.objects.exists())
+
+    def test_create_requires_csrf_and_correcting_an_invalid_form_creates_one_owned_project(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        url = reverse("projects:create")
+        page = client.get(url)
+        other = User.objects.create_user(username="another-owner")
+        fields = {"title": "New board", "description": "Draft details", "owner": other.pk, "members": [other.pk]}
+        self.assertEqual(client.post(url, fields).status_code, 403)
+        token = str(page.context["csrf_token"])
+        self.assertEqual(client.put(url, HTTP_X_CSRFTOKEN=token).status_code, 405)
+        fields["csrfmiddlewaretoken"] = token
+        invalid = client.post(url, fields | {"title": " \t "})
+        self.assertContains(invalid, gettext("Enter a project title."))
+        self.assertContains(invalid, fields["description"])
+        self.assertContains(invalid, f'action="{url}"')
+        self.assertNotContains(invalid, 'name="project_id"')
+        self.assertFalse(Project.objects.exists())
+        self.assertFalse(ProjectMember.objects.exists())
+
+        board = client.post(url, fields, follow=True)
+        project = Project.objects.get()
+        self.assertRedirects(board, reverse("projects:detail", args=[project.pk]))
+        self.assertEqual(project.owner, self.user)
+        membership = project.memberships.get()
+        self.assertEqual((membership.user, membership.role), (self.user, ProjectMember.Role.ADMIN))
+        self.assertContains(board, fields["description"])
+        self.assertContains(board, reverse("projects:edit", args=[project.pk]))
+        self.assertContains(board, reverse("projects:delete", args=[project.pk]))
+
     def test_project_is_private_to_its_owner(self):
         project = Project.objects.create(title="Private", owner=self.user)
         other_user = User.objects.create_user(username="other", password="test-pass-123")
@@ -228,6 +264,21 @@ class ProjectEditTests(TestCase):
             self.assertEqual(self.client.post(self.edit_url, fields).status_code, 403)
         self.assertEqual(Project.objects.get(pk=self.project.pk).title, self.project.title)
 
+    def test_service_rejection_redisplays_the_edit_form_without_a_second_save(self):
+        self.client.force_login(self.admin)
+        original = Project.objects.values().get()
+        draft = {"title": "Proposed title", "description": "Proposed details"}
+        error = ValidationError({"title": "Please choose a different title."})
+        with patch("projects.views.update_project", side_effect=error):
+            response = self.client.post(self.edit_url, draft)
+        self.assertContains(response, error.message_dict["title"][0])
+        self.assertContains(response, f'action="{self.edit_url}"')
+        self.assertContains(response, original["title"])
+        self.assertContains(response, draft["title"])
+        self.assertContains(response, draft["description"])
+        self.assertNotContains(response, gettext("Project updated."))
+        self.assertEqual(Project.objects.values().get(), original)
+
     def test_guest_outsider_and_removed_admin_cannot_read_or_submit_the_form(self):
         fields = {"title": "Blocked", "description": ""}
         for response in [self.client.get(self.edit_url), self.client.post(self.edit_url, fields)]:
@@ -348,6 +399,7 @@ class ProjectDeleteTests(TestCase):
         before = self.project_data()
         self.assertContains(self.client.get(self.board_url), f'href="{self.url}"')
         page = self.client.get(self.url, self.confirmation)
+        self.assertIn("no-store", page["Cache-Control"])
         self.assertContains(page, f'<bdi>{escape(title)}</bdi>', html=True)
         self.assertNotContains(page, title)
         for label in [
