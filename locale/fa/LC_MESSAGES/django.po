@@ -128,6 +128,21 @@ msgstr "تاریخ شروع"
 msgid "Due date"
 msgstr "مهلت پایان"
 
+msgid "Choose a Jalali date"
+msgstr "انتخاب تاریخ شمسی"
+
+msgid "Choose date"
+msgstr "انتخاب تاریخ"
+
+msgid "Previous month"
+msgstr "ماه قبل"
+
+msgid "Next month"
+msgstr "ماه بعد"
+
+msgid "Clear date"
+msgstr "پاک کردن تاریخ"
+
 msgid "Due date cannot be before the start date."
 msgstr "مهلت پایان نمی‌تواند قبل از تاریخ شروع باشد."
 
@@ -140,8 +155,8 @@ msgstr "زمان ایجاد"
 msgid "Enter a valid Jalali date in YYYY/MM/DD format, for example 1405/01/01."
 msgstr "یک تاریخ شمسی معتبر با قالب سال/ماه/روز وارد کنید؛ مثلاً ۱۴۰۵/۰۱/۰۱."
 
-msgid "Optional. Enter a Jalali date as YYYY/MM/DD, for example 1405/01/01. Persian and English digits are accepted."
-msgstr "اختیاری؛ تاریخ شمسی را با قالب سال/ماه/روز وارد کنید، مثلاً ۱۴۰۵/۰۱/۰۱. ارقام فارسی و انگلیسی پذیرفته می‌شوند."
+msgid "Optional. Choose a Jalali date or enter it as YYYY/MM/DD, for example 1405/01/01. Persian and English digits are accepted."
+msgstr "اختیاری؛ تاریخ شمسی را انتخاب کنید یا با قالب سال/ماه/روز وارد کنید، مثلاً ۱۴۰۵/۰۱/۰۱. ارقام فارسی و انگلیسی پذیرفته می‌شوند."
 
 msgid "Not set"
 msgstr "ثبت نشده"

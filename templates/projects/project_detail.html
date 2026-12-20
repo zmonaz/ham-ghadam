@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n l10n %}
+{% load i18n l10n static %}
 {% block title %}{{ project.title }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'dashboard:index' %}">← بازگشت به داشبورد</a>
@@ -98,3 +98,4 @@
 </section>
 {% endif %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/jalali-date-picker.js' %}" defer></script>{% endblock %}

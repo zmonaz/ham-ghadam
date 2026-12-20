@@ -2,6 +2,7 @@ import re
 from datetime import date, datetime
 
 from django import forms
+from django.utils.html import format_html
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from persiantools import digits
@@ -51,6 +52,34 @@ class JalaliDateInput(forms.TextInput):
             **(attrs or {}),
         })
 
+    def render(self, name, value, attrs=None, renderer=None):
+        input_html = super().render(name, value, attrs, renderer)
+        picker_id = f"{(attrs or {}).get('id', f'id_{name}')}_calendar"
+        return format_html(
+            '<div class="jalali-date-control" data-jalali-date-picker '
+            'data-label-title="{}" data-label-choose="{}" data-label-previous="{}" '
+            'data-label-next="{}" data-label-clear="{}">'
+            '{}'
+            '<button class="jalali-date-trigger" type="button" aria-expanded="false" '
+            'aria-controls="{}">{}</button>'
+            '<section class="jalali-calendar" id="{}" role="dialog" aria-modal="false" '
+            'aria-label="{}" hidden>'
+            '<header class="jalali-calendar-header">'
+            '<button type="button" data-calendar-previous aria-label="{}">‹</button>'
+            '<h2 id="{}" data-calendar-heading aria-live="polite"></h2>'
+            '<button type="button" data-calendar-next aria-label="{}">›</button>'
+            '</header>'
+            '<div class="jalali-calendar-weekdays" aria-hidden="true"></div>'
+            '<div class="jalali-calendar-days" role="group" aria-labelledby="{}"></div>'
+            '<button class="jalali-calendar-clear" type="button" data-calendar-clear>{}</button>'
+            '</section>'
+            '</div>',
+            _('Choose a Jalali date'), _('Choose date'), _('Previous month'), _('Next month'),
+            _('Clear date'), input_html, picker_id, _('Choose date'), picker_id,
+            _('Choose a Jalali date'), _('Previous month'), f'{picker_id}_heading',
+            _('Next month'), f'{picker_id}_heading', _('Clear date'),
+        )
+
 
 class JalaliDateField(forms.DateField):
     widget = JalaliDateInput
@@ -61,7 +90,7 @@ class JalaliDateField(forms.DateField):
     def __init__(self, **kwargs):
         kwargs.setdefault(
             "help_text",
-            _("Optional. Enter a Jalali date as YYYY/MM/DD, for example 1405/01/01. Persian and English digits are accepted."),
+            _("Optional. Choose a Jalali date or enter it as YYYY/MM/DD, for example 1405/01/01. Persian and English digits are accepted."),
         )
         super().__init__(**kwargs)
 

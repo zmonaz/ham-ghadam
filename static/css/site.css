@@ -90,6 +90,23 @@ h1 { margin: 13px 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.45; lette
 .form-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
 .form-stack label { margin-top: 4px; color: #4c5870; font-size: 12px; font-weight: 600; }
 .form-stack input, .form-stack textarea, .form-stack select { width: 100%; min-block-size: 48px; padding: 12px 13px; font-size: 1rem; color: var(--ink); background: #fbfcfe; border: 1px solid #748097; border-radius: 9px; }
+.jalali-date-control { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.form-stack .jalali-date-trigger { min-width: 76px; min-block-size: 48px; padding: 8px 12px; color: var(--accent-dark); background: #fff; border: 1px solid #748097; border-radius: 9px; cursor: pointer; }
+.jalali-date-trigger::before { content: "▦"; margin-inline-end: 6px; }
+.jalali-calendar { position: absolute; z-index: 20; inset-block-start: calc(100% + 8px); inset-inline-end: 0; width: min(320px, calc(100vw - 48px)); padding: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 42px rgba(28, 38, 72, .18); }
+.jalali-calendar[hidden] { display: none; }
+.jalali-calendar-header { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; gap: 8px; margin-block-end: 12px; }
+.jalali-calendar-header h2 { margin: 0; font-size: 15px; text-align: center; }
+.jalali-calendar-header button, .jalali-calendar-day { min-width: 40px; min-block-size: 40px; color: var(--ink); background: #f6f7fb; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.jalali-calendar-header button { font-size: 23px; line-height: 1; }
+.jalali-calendar-weekdays, .jalali-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.jalali-calendar-weekdays { margin-block-end: 5px; color: var(--muted); font-size: 11px; }
+.jalali-calendar-weekdays span { padding-block: 5px; }
+.jalali-calendar-day { min-width: 0; padding: 0; background: #fff; }
+.jalali-calendar-day:hover, .jalali-calendar-day[aria-current="date"] { color: #fff; background: var(--accent); border-color: var(--accent); }
+.jalali-calendar-empty { min-block-size: 40px; }
+.jalali-calendar-clear { min-block-size: 40px; margin-block-start: 10px; padding-inline: 10px; color: var(--accent-dark); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.jalali-calendar :is(button):focus-visible, .jalali-date-trigger:focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
 .form-stack :is(input, textarea, select):focus-visible { outline: 2px solid var(--accent-dark); outline-offset: 2px; }
 .form-field { min-width: 0; }
 .form-field label { display: inline-block; margin-block-end: 7px; }
